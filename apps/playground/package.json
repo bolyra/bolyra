@@ -5,7 +5,7 @@
   "description": "Source for bolyra.ai/playground: a prebuilt static page that verifies real @bolyra/receipts in the browser and simulates spend policy honestly. Output is landing/playground.html.",
   "type": "module",
   "config": {
-    "receiptsVersion": "0.11.0",
+    "receiptsVersion": "0.11.1",
     "cliVersion": "0.9.0",
     "paymentProtocolsVersion": "0.9.0"
   },
@@ -17,7 +17,7 @@
     "test:cli": "node --test test/cli.test.js"
   },
   "dependencies": {
-    "@bolyra/receipts": "0.11.0",
+    "@bolyra/receipts": "0.11.1",
     "@noble/hashes": "1.8.0",
     "@noble/secp256k1": "2.3.0",
     "react": "18.3.1",
