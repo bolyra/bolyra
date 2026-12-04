@@ -196,14 +196,38 @@ test('signature.keyId must equal payload.keyId (outside the signed bytes)', () =
   assert.equal(r.overall, 'failed'); assert.equal(r.rows[0].envelope.ok, false); assert.ok(r.rows[0].envelope.problems.some((p) => /keyId/.test(p)));
 });
 
+test('content added outside the canonical form does not verify (GHSA-88gj-r3vj-2c9v)', () => {
+  // Before the fixed releases, each of these left the signature valid: the
+  // extra member was dropped or rewritten when the signed bytes were rebuilt.
+  const t = JSON.stringify(JSON.parse(conf('no-instance.json')));
+  assert.equal(verifyAll(t, { expectedSigner: CONF_SIGNER }).overall, 'ok');
+  for (const extra of ['"__proto__":{"x":1}', '"x":1e400', '"x":-0']) {
+    const altered = t.replace('"payload":{', `"payload":{${extra},`);
+    assert.notEqual(altered, t);
+    const r = verifyAll(altered, { expectedSigner: CONF_SIGNER });
+    assert.equal(r.overall, 'failed', extra);
+    assert.equal(r.rows[0].signature, 'invalid', extra);
+  }
+});
+
 test('chain verifier exception → checkpoint unchecked, never matched', () => {
-  const [a] = lines(CHAIN); const o = JSON.parse(a);
-  Object.defineProperty(o.payload.chain, 'seq', { get() { return 0; }, enumerable: true });
-  let reads = 0;
-  Object.defineProperty(o.payload.chain, 'prevReceiptHash', { get() { reads += 1; if (reads > 2) throw new Error('boom'); return '0x' + '00'.repeat(32); }, enumerable: true });
-  const r = verifyAll.__withReceipts([o], { expectedCount: 99, expectedHeadHash: '0x' + '11'.repeat(32) });
-  assert.equal(r.overall, 'failed');
-  assert.equal(r.chain.error, true);
-  assert.equal(r.checkpoint.state, 'unchecked');
-  assert.notEqual(r.checkpoint.count, 'matched'); assert.notEqual(r.checkpoint.head, 'matched');
+  // A getter that starts throwing after n reads. Which read the library is on
+  // when it throws, and whether it reports the entry instead of throwing, is
+  // its business and has changed between releases (0.11.1 reports an entry it
+  // cannot hash). So every n is tried: the result is never a match, an
+  // exception always leaves the checkpoint unchecked, and at least one n must
+  // reach the exception path so that path stays covered.
+  const [a] = lines(CHAIN);
+  let exceptions = 0;
+  for (let n = 0; n <= 8; n += 1) {
+    const o = JSON.parse(a);
+    Object.defineProperty(o.payload.chain, 'seq', { get() { return 0; }, enumerable: true });
+    let reads = 0;
+    Object.defineProperty(o.payload.chain, 'prevReceiptHash', { get() { reads += 1; if (reads > n) throw new Error('boom'); return '0x' + '00'.repeat(32); }, enumerable: true });
+    const r = verifyAll.__withReceipts([o], { expectedCount: 99, expectedHeadHash: '0x' + '11'.repeat(32) });
+    assert.equal(r.overall, 'failed', `n=${n}`);
+    assert.notEqual(r.checkpoint.count, 'matched', `n=${n}`); assert.notEqual(r.checkpoint.head, 'matched', `n=${n}`);
+    if (r.chain.error === true) { exceptions += 1; assert.equal(r.checkpoint.state, 'unchecked', `n=${n}`); }
+  }
+  assert.ok(exceptions > 0, 'no n reached the chain verifier exception path');
 });

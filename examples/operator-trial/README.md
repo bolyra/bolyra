@@ -60,7 +60,7 @@ Run the verify command from inside the bundle directory (`VERIFY.txt` is written
 
 Header values, body content, credentials, and upstream response bodies are never written to the bundle or the console. The trial scans the bundle for every value it substituted from the environment and every header value that contained one, and deletes the directory on a hit. That scan covers only values the trial itself resolved; nothing else is redacted.
 
-Receipts are signed by the `@bolyra/receipts` bundled inside `@bolyra/gateway 0.6.0` (receipts 0.8.0) and verified with `@bolyra/receipts` 0.11.0 here and by `@bolyra/cli` 0.9.0, which bundles receipts 0.11.0; the formats interoperate. `summary.json` records the verifier versions. The bundle's `summary.json` and every receipt name the action's host and path; see the `url` row above.
+Receipts are signed by the `@bolyra/receipts` that `@bolyra/gateway 0.6.0` depends on (the 0.8 line; 0.8.1 in this lockfile) and verified with `@bolyra/receipts` 0.11.1 here and by `@bolyra/cli` 0.9.0, which depends on the 0.11 line; the formats interoperate. `summary.json` records the versions the trial ran with. Use 0.8.1 / 0.11.1 or later: earlier releases are affected by [GHSA-88gj-r3vj-2c9v](https://github.com/bolyra/bolyra/security/advisories/GHSA-88gj-r3vj-2c9v). The committed dry-run fixture was recorded with 0.11.0 and is kept as recorded. The bundle's `summary.json` and every receipt name the action's host and path; see the `url` row above.
 
 **If this ran against an endpoint you own, email the bundle directory to hello@bolyra.ai.** Nothing is sent automatically. `dispatched: true` means this host invoked the request; delivery and execution at your endpoint are not proven by the receipts.
 
