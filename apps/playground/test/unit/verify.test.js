@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
+import { signReceipt } from '@bolyra/receipts';
 import { verifyAll, parseInput, validateEnvelope, validateOptions, LIMITS } from '../../src/core/verify.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -196,17 +197,22 @@ test('signature.keyId must equal payload.keyId (outside the signed bytes)', () =
   assert.equal(r.overall, 'failed'); assert.equal(r.rows[0].envelope.ok, false); assert.ok(r.rows[0].envelope.problems.some((p) => /keyId/.test(p)));
 });
 
-test('content added outside the canonical form does not verify (GHSA-88gj-r3vj-2c9v)', () => {
-  // Before the fixed releases, each of these left the signature valid: the
-  // extra member was dropped or rewritten when the signed bytes were rebuilt.
-  const t = JSON.stringify(JSON.parse(conf('no-instance.json')));
-  assert.equal(verifyAll(t, { expectedSigner: CONF_SIGNER }).overall, 'ok');
-  for (const extra of ['"__proto__":{"x":1}', '"x":1e400', '"x":-0']) {
-    const altered = t.replace('"payload":{', `"payload":{${extra},`);
-    assert.notEqual(altered, t);
-    const r = verifyAll(altered, { expectedSigner: CONF_SIGNER });
-    assert.equal(r.overall, 'failed', extra);
-    assert.equal(r.rows[0].signature, 'invalid', extra);
+test('content the canonical form used to hide does not verify (GHSA-88gj-r3vj-2c9v)', () => {
+  // Three edits that left the signature valid before the fixed releases:
+  //   an added own __proto__ member          (was dropped from the signed bytes)
+  //   a signed null rewritten as 1e400       (Infinity was written back as null)
+  //   a signed 0 rewritten as -0             (-0 was written back as 0)
+  // The last two need a receipt whose SIGNED payload holds null and 0, so one is signed here.
+  const base = JSON.parse(conf('no-instance.json')).payload;
+  const signed = signReceipt({ ...base, x: null, y: 0 }, { issuer: base.issuer, keyId: base.keyId, privateKey: '0x' + '11'.repeat(32) });
+  const signer = signed.signature.signer;
+  const t = JSON.stringify(signed);
+  assert.equal(verifyAll(t, { expectedSigner: signer }).overall, 'ok');
+  for (const [from, to] of [['"payload":{', '"payload":{"__proto__":{"z":1},'], ['"x":null', '"x":1e400'], ['"y":0', '"y":-0']]) {
+    assert.equal(t.split(from).length, 2, `${from} occurs once`);
+    const r = verifyAll(t.replace(from, to), { expectedSigner: signer });
+    assert.equal(r.overall, 'failed', to);
+    assert.equal(r.rows[0].signature, 'invalid', to);
   }
 });
 

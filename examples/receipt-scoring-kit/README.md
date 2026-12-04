@@ -26,7 +26,7 @@ npx -y -p @bolyra/cli@0.9.0 bolyra receipt verify-chain receipts.jsonl \
 # -> PASS: all signatures valid, chain intact
 
 # 3. Verify one receipt standalone (schema, hash, id, signature, signer)
-npx -y -p @bolyra/receipts@0.11.0 bolyra-receipt-verify allow.json \
+npx -y -p @bolyra/receipts@0.11.1 bolyra-receipt-verify allow.json \
   --signer 0x17c5185167401ed00cf5f5b2fc97d9bbfdb7d025 --max-age 315360000
 # -> PASS — receipt is valid
 
