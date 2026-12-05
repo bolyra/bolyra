@@ -6,8 +6,7 @@
   "types": "dist/index.d.ts",
   "bin": {
     "bolyra-receipt-verify": "dist/verify-cli.js",
-    "bolyra-approval-evidence": "dist/approval-evidence-cli.js",
-    "bolyra-approval-checks": "dist/approval-checks-cli.js"
+    "bolyra-approval-evidence": "dist/approval-evidence-cli.js"
   },
   "scripts": {
     "build": "tsc",

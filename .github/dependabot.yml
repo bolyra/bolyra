@@ -18,6 +18,7 @@ updates:
       - "/integrations/mcp"
       - "/integrations/openclaw"
       - "/integrations/payment-protocols"
+      - "/integrations/approvals"
       - "/delegation"
       - "/contracts"
       - "/circuits"

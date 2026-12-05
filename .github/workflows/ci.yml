@@ -356,6 +356,32 @@ jobs:
       - run: npm test
         working-directory: integrations/receipts
 
+  approvals-tests:
+    name: Approvals — typecheck & test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 20 is the CI baseline; 22 is the release workflow's runtime. The check
+        # runner observes promise settlement through V8 hooks, so it is tested
+        # on both.
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Install @bolyra/approvals
+        working-directory: integrations/approvals
+        run: npm ci
+
+      - run: npm run typecheck
+        working-directory: integrations/approvals
+      - run: npm test
+        working-directory: integrations/approvals
+
   lockfiles:
     name: Lockfiles — clean npm ci per manifest
     runs-on: ubuntu-latest
@@ -501,6 +527,9 @@ jobs:
       - name: Typecheck sdk
         run: cd sdk && npm ci && npx tsc --noEmit
 
+      - name: Typecheck integrations/approvals
+        run: cd integrations/approvals && npm ci && npm run typecheck
+
       - name: Typecheck integrations/openclaw
         run: |
           cd sdk && npm run build
@@ -575,7 +604,9 @@ jobs:
       # (not just @bolyra/sdk — cli/gateway/ai also depend on mcp/receipts) so
       # the audit gates the tree a consumer would get from THIS commit, and
       # --package-lock-only means no build artifacts are needed on disk.
-      # Covers all 13 packages (12 published + the operated hosted-verify).
+      # Covers 14 entries: 12 published packages, the not-yet-published
+      # @bolyra/approvals, and the operated hosted-verify. The dependency-free
+      # @bolyra/evc-conformance has nothing to audit and stays outside the loop.
       - name: Audit all packages (runtime deps)
         run: |
           set -euo pipefail
@@ -593,6 +624,7 @@ jobs:
             integrations/ai \
             integrations/shield \
             integrations/mpp-payments \
+            integrations/approvals \
             integrations/hosted-verify
           do
             echo "::group::Audit $dir"
@@ -613,6 +645,7 @@ jobs:
                   "@bolyra/ai": "integrations/ai",
                   "@bolyra/shield": "integrations/shield",
                   "@bolyra/mpp": "integrations/mpp-payments",
+                  "@bolyra/approvals": "integrations/approvals",
                 };
                 const root = process.env.BOLYRA_REPO_ROOT;
                 const p = JSON.parse(fs.readFileSync("package.json"));

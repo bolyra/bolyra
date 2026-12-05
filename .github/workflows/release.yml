@@ -33,6 +33,7 @@ on:
       - '@bolyra/ai@*'
       - '@bolyra/delegation@*'
       - '@bolyra/evc-conformance@*'
+      - '@bolyra/approvals@*'
       - 'bolyra-python@*'
       - 'bolyra-langchain@*'
       - 'bolyra-agents@*'
@@ -79,6 +80,7 @@ jobs:
             ai)                 DIR=integrations/ai ;;
             delegation)         DIR=delegation ;;
             evc-conformance)    DIR=integrations/evc-conformance ;;
+            approvals)          DIR=integrations/approvals ;;
             *)                  echo "ERROR: unknown package '$PKG'" >&2; exit 1 ;;
           esac
 

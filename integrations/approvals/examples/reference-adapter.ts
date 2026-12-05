@@ -1,11 +1,12 @@
 /**
  * Reference adapter for the approval boundary checks.
  *
- *   npx tsx src/approval-checks-cli.ts --adapter examples/approvals/reference-adapter.ts
+ *   npx tsx src/cli.ts checks --adapter examples/reference-adapter.ts
  *
- * The boundary it drives is `executeApproved` from this package: an approval
- * is a signed `bolyra.approval` receipt, and the tool runs only inside the
- * dispatch function `executeApproved` calls after its checks pass.
+ * The boundary it drives is `executeApproved` from `@bolyra/receipts` (a
+ * development dependency of this package, used by this example only): an
+ * approval is a signed `bolyra.approval` receipt, and the tool runs only
+ * inside the dispatch function `executeApproved` calls after its checks pass.
  *
  * An approval here is single-use (`once`) OR time-limited (`until`), never
  * both: that is how the receipt's validity is defined.
@@ -17,14 +18,12 @@
 import {
   createApprovalReceipt,
   executeApproved,
-  type ApprovalBoundaryAdapter,
   type ApprovalReceiptPayload,
-  type CheckCall,
-  type CheckCalls,
   type ConsumeClaim,
   type ReceiptSignerConfig,
   type SignedReceipt,
-} from '../../src';
+} from '@bolyra/receipts';
+import type { ApprovalBoundaryAdapter, CheckCall, CheckCalls } from '../src';
 
 const SYNTHETIC_APPROVER: ReceiptSignerConfig = {
   issuer: 'approvals.synthetic.example',

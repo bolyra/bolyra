@@ -3,8 +3,8 @@
  *
  * Seven scenarios run against an approval boundary through an adapter its
  * operator writes: one positive control and six ways an approval is commonly
- * not bound to the call that runs. The target does not have to use Bolyra
- * receipts.
+ * not bound to the call that runs. The target does not have to use any Bolyra
+ * package.
  *
  * The runner hands the adapter a hook for every attempt and counts how often
  * it is called. It cannot independently establish that the adapter placed the
@@ -18,11 +18,14 @@
 
 import { types } from 'util';
 import { promiseHooks } from 'v8';
-import type { JsonObject } from './approval';
 
 // ---------------------------------------------------------------------------
 // Constants and types
 // ---------------------------------------------------------------------------
+
+export type JsonPrimitive = string | number | boolean | null;
+export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
+export type JsonObject = { [key: string]: JsonValue };
 
 /** Fixed text returned with every checks report. */
 export const APPROVAL_CHECKS_STATEMENT =

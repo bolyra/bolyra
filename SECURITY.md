@@ -11,6 +11,7 @@ Bolyra packages:
 - `@bolyra/sdk` (TypeScript SDK, including `sdk/` source tree)
 - `@bolyra/mcp` (MCP middleware, including `integrations/mcp/` source tree)
 - `@bolyra/receipts` (signed receipts, including `integrations/receipts/` source tree)
+- `@bolyra/approvals` (approval boundary checks, `integrations/approvals/` source tree; not published to npm yet)
 - The Bolyra circuits (`circuits/` source tree, including the trusted setup
   artifacts checked into `circuits/build/`)
 - The Bolyra smart contracts (`contracts/` source tree)
@@ -162,12 +163,15 @@ auditors can independently confirm our reasoning.
 ### CI gate
 
 A `dependency-audit` job in `.github/workflows/ci.yml` runs
-`npm audit --omit=dev --audit-level=high` against all 13 packages (the 12
+`npm audit --omit=dev --audit-level=high` against 14 entries (the 12
 published packages — `sdk`, `integrations/receipts`, `delegation`,
 `circuits-package`, `integrations/mcp`, `integrations/openclaw`,
 `integrations/payment-protocols`, `integrations/cli`,
 `integrations/gateway`, `integrations/ai`, `integrations/shield`,
-`integrations/mpp-payments` — plus the operated `integrations/hosted-verify`)
+`integrations/mpp-payments` — plus the not-yet-published
+`integrations/approvals`, which has no runtime dependencies, and the
+operated `integrations/hosted-verify`; the dependency-free
+`integrations/evc-conformance` has nothing to audit and is outside the loop)
 on every push and pull request to `main`, resolving local `@bolyra/*`
 siblings via `file:` rewrites so the audited tree matches what a consumer
 would install from that commit. A new high or critical runtime advisory
