@@ -752,7 +752,8 @@ function validateExecutionPayloadMembers(payload: Record<string, unknown>, path:
 
 type EnvelopeCode = 'malformed_receipt' | 'wrong_kind' | 'keyid_mismatch';
 
-type EnvelopeValidation<P> =
+/** @internal */
+export type EnvelopeValidation<P> =
   | { ok: true; receipt: SignedReceipt<P> }
   | { ok: false; code: EnvelopeCode; detail: string };
 
@@ -807,11 +808,17 @@ function validateEnvelope<P>(
   return { ok: true, receipt: value as unknown as SignedReceipt<P> };
 }
 
-function validateApprovalEnvelope(value: unknown): EnvelopeValidation<ApprovalReceiptPayload> {
+/**
+ * @internal Shared with approval-evidence.ts. Not re-exported from the package index.
+ */
+export function validateApprovalEnvelope(value: unknown): EnvelopeValidation<ApprovalReceiptPayload> {
   return validateEnvelope<ApprovalReceiptPayload>(value, 'bolyra.approval', validateApprovalPayloadMembers);
 }
 
-function validateExecutionEnvelope(value: unknown): EnvelopeValidation<ExecutionReceiptPayload> {
+/**
+ * @internal Shared with approval-evidence.ts. Not re-exported from the package index.
+ */
+export function validateExecutionEnvelope(value: unknown): EnvelopeValidation<ExecutionReceiptPayload> {
   return validateEnvelope<ExecutionReceiptPayload>(value, 'bolyra.execution', validateExecutionPayloadMembers);
 }
 
