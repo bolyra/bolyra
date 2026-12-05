@@ -47,7 +47,22 @@ function failureCode(e: unknown): string {
   return typeof code === 'string' ? code : 'unexpected filesystem error';
 }
 
-export function publishEvidenceExport(out: string, files: readonly ExportFile[], io: ExportIo = fs): void {
+/**
+ * Supported on Linux and macOS only. The guarantees above rest on POSIX
+ * behavior: rename() onto an empty directory, and a staging directory created
+ * with owner-only permissions. Windows offers neither (a move onto an existing
+ * directory fails, and a new directory inherits its parent's access list), so
+ * the export refuses to start there instead of running with weaker guarantees.
+ */
+export function publishEvidenceExport(
+  out: string,
+  files: readonly ExportFile[],
+  io: ExportIo = fs,
+  platform: string = process.platform,
+): void {
+  if (platform === 'win32') {
+    throw new ExportWriteError('export is supported on Linux and macOS only; run it there or under WSL');
+  }
   for (const file of files) {
     if (file.name === '' || file.name === '.' || file.name === '..' || file.name !== path.basename(file.name) || /[\\/]/.test(file.name)) {
       throw new ExportWriteError(`not a plain file name: ${JSON.stringify(file.name)}`);

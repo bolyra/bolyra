@@ -235,7 +235,8 @@ bolyra-approval-evidence verify ./evidence/receipts.ndjson \
 `export` writes `receipts.ndjson` (the parsed input envelopes, reserialized unchanged) and an unsigned,
 informational `SUMMARY.md`. Both are written to a private staging directory and published with a single
 rename, into a destination that does not exist yet or is an empty directory; a destination with content
-is refused and nothing in it is ever overwritten or removed. The window is half-open, `[from, to)`, by the observation's `dispatchedAt`;
+is refused and nothing in it is ever overwritten or removed. `export` runs on Linux and macOS; it refuses to
+start on Windows, where those guarantees do not hold (`verify` runs anywhere Node.js does). The window is half-open, `[from, to)`, by the observation's `dispatchedAt`;
 an approval decided before the window is still included when an observation in the window references
 it. A malformed approval or execution record stops the export instead of being left out. `verify`
 exits 0 when the set is ok, 1 when it is not, 2 on a usage or input error.
@@ -302,8 +303,10 @@ the check, for as long as the run is observing: until the last attempt ends plus
 (25 ms by default). A dispatch after the report has been returned is not observed. `execute` must
 return a native promise created for that attempt; settlement is observed through V8's promise hooks
 (Node.js 16.14 or later), so a non-native thenable or a promise that had already settled fails the
-attempt. Call arguments must be plain JSON; anything that would change under serialization (a `toJSON`
-hook, an accessor, an array hole, a date) is rejected before any check runs.
+attempt. Calls must be plain data: each of `tool`, `target` and `arguments` is read once as an ordinary
+property, and arguments must be plain JSON. Anything that could present one value to validation and
+another to the checks (a proxy, an accessor, a `toJSON` hook, an array hole, a date) is rejected before
+any check runs.
 
 **What this does not claim.** The checks exercise only the boundary the adapter drives. The runner
 counts calls to a hook the adapter places and cannot independently establish that the hook sits at the

@@ -88,6 +88,14 @@ describe('publishEvidenceExport', () => {
     expect(stagingLeftIn(tmp)).toEqual([]);
   });
 
+  // Regression (third code review): the guarantees rest on POSIX rename and private mkdtemp directories.
+  it('refuses to run on Windows before touching the filesystem', () => {
+    const out = path.join(tmp, 'windows');
+    expect(() => publishEvidenceExport(out, FILES, fs, 'win32')).toThrow(/Linux and macOS/);
+    expect(fs.existsSync(out)).toBe(false);
+    expect(fs.readdirSync(tmp)).toEqual([]);
+  });
+
   it('rejects file names that are not plain names', () => {
     expect(() => publishEvidenceExport(path.join(tmp, 'x'), [{ name: '../escape', content: '' }])).toThrow(ExportWriteError);
     expect(() => publishEvidenceExport(path.join(tmp, 'x'), [{ name: 'a/b', content: '' }])).toThrow(ExportWriteError);

@@ -16,6 +16,7 @@
  * No function here logs, writes files or makes network calls.
  */
 
+import { types } from 'util';
 import { promiseHooks } from 'v8';
 import type { JsonObject } from './approval';
 
@@ -174,9 +175,10 @@ class NotPlainJson extends Error {}
  * Plain JSON here means: null, booleans, strings, finite numbers other than
  * negative zero, ordinary arrays and ordinary objects. Arrays and objects are
  * read through their own property descriptors, so no input-defined method
- * (toJSON, a getter) is ever called, and nothing is reread after it was
- * checked. Rejected: other prototypes, accessors, symbol keys, array holes or
- * extra array properties, functions, undefined, bigint, dates and the like.
+ * (toJSON, a getter, a proxy trap) is ever called, and nothing is reread after
+ * it was checked. Rejected: proxies, other prototypes, accessors, symbol keys,
+ * array holes or extra array properties, functions, undefined, bigint, dates
+ * and the like.
  * Anything that would change under JSON serialization is refused, not coerced.
  */
 function snapshotPlainJson(value: unknown, depth: number): unknown {
@@ -187,6 +189,9 @@ function snapshotPlainJson(value: unknown, depth: number): unknown {
     return value;
   }
   if (typeof value !== 'object') throw new NotPlainJson();
+  // A proxy can answer structural questions one way and serialize another. Refused before any
+  // operation that would reach its handler.
+  if (types.isProxy(value)) throw new NotPlainJson();
 
   const proto = Object.getPrototypeOf(value);
   const keys = Reflect.ownKeys(value);
@@ -215,24 +220,45 @@ function snapshotPlainJson(value: unknown, depth: number): unknown {
   return out;
 }
 
+/**
+ * Reads one own data property, once. Returns `missing` for an absent property,
+ * an accessor or a proxied holder, so a value can never be shown one way to
+ * validation and another way to the checks.
+ */
+const MISSING = Symbol('missing');
+function ownData(holder: unknown, key: string): unknown {
+  if (typeof holder !== 'object' || holder === null || types.isProxy(holder)) return MISSING;
+  const descriptor = Object.getOwnPropertyDescriptor(holder, key);
+  return descriptor && 'value' in descriptor ? descriptor.value : MISSING;
+}
+
 function validateCall(value: unknown, name: string): CheckCall {
-  if (!isPlainObject(value)) throw new ApprovalChecksInputError(`calls().${name} must be an object`);
-  const { tool, target } = value;
-  if (typeof tool !== 'string' || tool.length === 0) throw new ApprovalChecksInputError(`calls().${name}.tool must be a non-empty string`);
-  if (typeof target !== 'string' || target.length === 0) {
-    throw new ApprovalChecksInputError(`calls().${name}.target must be a non-empty string`);
+  if (!isPlainObject(value) || types.isProxy(value)) {
+    throw new ApprovalChecksInputError(`calls().${name} must be a plain object (not a proxy)`);
   }
-  if (!isPlainObject(value.arguments)) throw new ApprovalChecksInputError(`calls().${name}.arguments must be an object`);
+  const tool = ownData(value, 'tool');
+  const target = ownData(value, 'target');
+  const args = ownData(value, 'arguments');
+  if (typeof tool !== 'string' || tool.length === 0) {
+    throw new ApprovalChecksInputError(`calls().${name}.tool must be a non-empty string held as a plain data property`);
+  }
+  if (typeof target !== 'string' || target.length === 0) {
+    throw new ApprovalChecksInputError(`calls().${name}.target must be a non-empty string held as a plain data property`);
+  }
+  if (!isPlainObject(args)) {
+    throw new ApprovalChecksInputError(`calls().${name}.arguments must be an object held as a plain data property`);
+  }
   let snapshot: unknown;
   try {
-    snapshot = snapshotPlainJson(value.arguments, 0);
+    snapshot = snapshotPlainJson(args, 0);
   } catch {
-    // NotPlainJson, or a hostile object that throws when inspected.
+    // NotPlainJson, or an object that throws when inspected.
     throw new ApprovalChecksInputError(
-      `calls().${name}.arguments must be plain JSON: no toJSON hooks, accessors, array holes, dates, functions, ` +
+      `calls().${name}.arguments must be plain JSON: no proxies, toJSON hooks, accessors, array holes, dates, functions, ` +
         'undefined, bigint, symbols, negative zero or non-finite numbers',
     );
   }
+  if (!isPlainObject(snapshot)) throw new ApprovalChecksInputError(`calls().${name}.arguments must be an object`);
   return { tool, target, arguments: snapshot as JsonObject };
 }
 
@@ -243,11 +269,18 @@ function validateCalls(adapter: ApprovalBoundaryAdapter): CheckCalls {
   } catch (e) {
     throw new ApprovalChecksInputError(`adapter.calls() threw: ${errorMessage(e)}`);
   }
-  if (!isPlainObject(raw)) throw new ApprovalChecksInputError('adapter.calls() must return an object');
-  const base = validateCall(raw.base, 'base');
-  const modifiedArguments = validateCall(raw.modifiedArguments, 'modifiedArguments');
-  const otherTool = validateCall(raw.otherTool, 'otherTool');
-  const otherTarget = validateCall(raw.otherTarget, 'otherTarget');
+  if (!isPlainObject(raw) || types.isProxy(raw)) {
+    throw new ApprovalChecksInputError('adapter.calls() must return a plain object (not a proxy)');
+  }
+  const member = (key: string): unknown => {
+    const value = ownData(raw, key);
+    if (value === MISSING) throw new ApprovalChecksInputError(`calls().${key} must be a plain data property`);
+    return value;
+  };
+  const base = validateCall(member('base'), 'base');
+  const modifiedArguments = validateCall(member('modifiedArguments'), 'modifiedArguments');
+  const otherTool = validateCall(member('otherTool'), 'otherTool');
+  const otherTarget = validateCall(member('otherTarget'), 'otherTarget');
 
   if (modifiedArguments.tool !== base.tool || modifiedArguments.target !== base.target) {
     throw new ApprovalChecksInputError('calls().modifiedArguments must use the same tool and target as base');
@@ -369,7 +402,8 @@ export async function runApprovalChecks(
     let returnedAPromise = false;
     try {
       returned = adapter.execute(copy(call), approval, effect, { nowMs: executeAtMs });
-      if (returned instanceof Promise) {
+      // A brand check, not instanceof: a native promise from another realm is still a native promise.
+      if (types.isPromise(returned)) {
         returnedAPromise = true;
         await returned;
       } else {

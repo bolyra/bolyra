@@ -8,6 +8,7 @@ import {
   type CheckId,
   type ChecksReport,
 } from '../src';
+import * as vm from 'vm';
 import { referenceAdapter } from '../examples/approvals/reference-adapter';
 import { bypassingAdapter } from '../examples/approvals/bypassing-adapter';
 
@@ -339,6 +340,31 @@ describe('runApprovalChecks — settlement is observed, not inferred', () => {
     }
   });
 
+  // Regression (third code review): a native promise from another realm is still a native promise.
+  it('accepts native promises created in another vm context, pending or settled during the attempt', async () => {
+    const context = vm.createContext({ setTimeout });
+    const shapes: ((base: ApprovalBoundaryAdapter) => ApprovalBoundaryAdapter['execute'])[] = [
+      (base) => (call, approval, effect, opts) => {
+        if (decide(base, call, approval, opts)) effect();
+        return vm.runInContext('Promise.resolve()', context) as Promise<void>;
+      },
+      (base) => (call, approval, effect, opts) => {
+        const pending = vm.runInContext('new Promise((resolve) => setTimeout(resolve, 2))', context) as Promise<void>;
+        expect(pending instanceof Promise).toBe(false); // another realm's Promise
+        return pending.then(() => { if (decide(base, call, approval, opts)) effect(); });
+      },
+      (base) => (call, approval, effect, opts) => {
+        (context as { fire?: () => void }).fire = () => { if (decide(base, call, approval, opts)) effect(); };
+        return vm.runInContext('new Promise((resolve) => setTimeout(() => { fire(); resolve(); }, 2))', context) as Promise<void>;
+      },
+    ];
+    for (const shape of shapes) {
+      const base = correctAdapter();
+      const r = await run(correctAdapter({ approve: base.approve, forge: base.forge, execute: shape(base) }));
+      expect(r.results.map((x) => [x.id, x.status])).toEqual(ALL.map((id) => [id, 'PASS']));
+    }
+  });
+
   it('an effect called synchronously, or after real awaits inside execute(), is on time', async () => {
     const base = correctAdapter();
     const r = await run(
@@ -397,6 +423,34 @@ describe('runApprovalChecks — capabilities and inputs', () => {
     expect(read).toBe(0);
     await expect(withArgs({ n: -0 })).rejects.toThrow(ApprovalChecksInputError);
     await expect(withArgs({ [Symbol('s')]: 1, table: 'orders' })).rejects.toThrow(ApprovalChecksInputError);
+  });
+
+  // Regressions (third code review).
+  it('rejects proxies anywhere in a call without invoking a single trap', async () => {
+    let traps = 0;
+    const handler: ProxyHandler<object> = new Proxy({}, { get: () => { traps += 1; return undefined; } });
+    const proxied = (target: object) => new Proxy(target, handler);
+    const withBase = (base: unknown) => run(correctAdapter({ calls: () => ({ ...CALLS, base }) as CheckCalls }));
+
+    await expect(withBase({ ...CALLS.base, arguments: proxied({ table: 'orders' }) })).rejects.toThrow(ApprovalChecksInputError);
+    await expect(withBase({ ...CALLS.base, arguments: { ids: proxied(['o-1']) } })).rejects.toThrow(ApprovalChecksInputError);
+    await expect(withBase({ ...CALLS.base, arguments: { nested: { deep: proxied({ a: 1 }) } } })).rejects.toThrow(ApprovalChecksInputError);
+    await expect(withBase(proxied({ ...CALLS.base }))).rejects.toThrow(ApprovalChecksInputError);
+    await expect(run(correctAdapter({ calls: () => proxied({ ...CALLS }) as CheckCalls }))).rejects.toThrow(ApprovalChecksInputError);
+    expect(traps).toBe(0);
+  });
+
+  it('reads each call member once, through a data property: an accessor cannot show two different values', async () => {
+    const flipping = (): CheckCall => {
+      let reads = 0;
+      const call = { tool: 'delete_records', target: 'records-a' } as CheckCall;
+      Object.defineProperty(call, 'arguments', { enumerable: true, get: () => (reads++ === 0 ? { table: 'orders' } : null) });
+      return call;
+    };
+    await expect(run(correctAdapter({ calls: () => ({ ...CALLS, base: flipping() }) }))).rejects.toThrow(/base/);
+    const getterTool = { target: 'records-a', arguments: { table: 'orders' } } as unknown as CheckCall;
+    Object.defineProperty(getterTool, 'tool', { enumerable: true, get: () => 'delete_records' });
+    await expect(run(correctAdapter({ calls: () => ({ ...CALLS, base: getterTool }) }))).rejects.toThrow(/base/);
   });
 
   it('reports NOT_RUN for absent capabilities and is not ok', async () => {
