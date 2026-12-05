@@ -2,13 +2,13 @@
  * A DELIBERATELY BROKEN boundary, kept as the negative fixture for the
  * approval boundary checks. Do not copy it.
  *
- *   npx tsx src/approval-checks-cli.ts --adapter examples/approvals/bypassing-adapter.ts
+ *   npx tsx src/cli.ts checks --adapter examples/bypassing-adapter.ts
  *
  * It only checks that some approval value is present. It does not check which
  * call was approved, whether the approval was already used, whether it has
  * expired, or who issued it. The checks are expected to report five failures.
  */
-import type { ApprovalBoundaryAdapter, CheckCalls } from '../../src';
+import type { ApprovalBoundaryAdapter, CheckCalls } from '../src';
 
 const CALLS: CheckCalls = {
   base: { tool: 'delete_records', target: 'records-a', arguments: { table: 'orders', ids: ['o-1'] } },

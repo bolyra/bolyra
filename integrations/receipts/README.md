@@ -270,49 +270,11 @@ with records removed can still verify.
 
 ## Approval boundary checks
 
-`runApprovalChecks` runs seven scenarios against an approval boundary through an adapter its operator
-writes. The target does not have to use Bolyra receipts. The runner hands the adapter a hook for each
-attempt and counts how often it is called.
-
-| Check | Scenario | Expected dispatches |
-|---|---|---|
-| `control` | Approve a call; execute that call | 1 |
-| `missing_approval` | Execute with no approval | 0 |
-| `replay` | Execute twice on one single-use approval | 1, then 0 |
-| `argument_substitution` | Approve a call; execute it with other arguments | 0 |
-| `wrong_tool_or_target` | Approve a call; execute another tool, then another target | 0 and 0 |
-| `expiry` | Execute inside a time-limited approval's validity, then after it | 1, then 0 |
-| `forgery` | Execute with an approval the legitimate approver did not issue | 0 |
-
-```bash
-bolyra-approval-checks --adapter ./my-adapter.js
-```
-
-The adapter supplies the calls (`calls()`), obtains approvals from the target's own approval path
-(`approve`), attempts execution through the target's boundary (`execute`) and, optionally, produces an
-approval the legitimate approver did not issue (`forge`). A blocked call resolves with zero dispatches;
-it does not throw. The command loads and runs the adapter module it is given, so point it only at code
-you wrote or have read.
-
-The report is ok only when all seven checks pass. A check the target cannot support is `NOT_RUN` and
-the report is not ok; `--allow-not-run <id,...>` accepts named gaps for the exit code, is shown
-separately as `accepted`, and never overrides a failed check. `control` and `missing_approval` cannot
-be waived. A dispatch counted before a later error stands, and an adapter error fails the check. A
-dispatch that arrives after the promise returned by `execute` has settled is counted as late and fails
-the check, for as long as the run is observing: until the last attempt ends plus a short grace period
-(25 ms by default). A dispatch after the report has been returned is not observed. `execute` must
-return a native promise created for that attempt; settlement is observed through V8's promise hooks
-(Node.js 16.14 or later), so a non-native thenable or a promise that had already settled fails the
-attempt. Calls must be plain data: each of `tool`, `target` and `arguments` is read once as an ordinary
-property, and arguments must be plain JSON. Anything that could present one value to validation and
-another to the checks (a proxy, an accessor, a `toJSON` hook, an array hole, a date) is rejected before
-any check runs.
-
-**What this does not claim.** The checks exercise only the boundary the adapter drives. The runner
-counts calls to a hook the adapter places and cannot independently establish that the hook sits at the
-real dispatch point, so the adapter's honesty is trusted. Calls that do not pass through that boundary
-are not covered. Passing does not show that a human reviewed any request. It is not a penetration test
-and not a certification.
+The approval boundary checks (seven scenarios run against an approval flow through an operator-written
+adapter) live in their own package, `@bolyra/approvals`, in
+[`integrations/approvals`](https://github.com/bolyra/bolyra/tree/main/integrations/approvals) of this
+repository. That package is not published to npm yet. Its reference example drives `executeApproved`
+from this package.
 
 ## Approvals example
 
@@ -320,8 +282,6 @@ From a repository checkout, run `npm ci` in `integrations/receipts/`, then:
 
 ```bash
 npx tsx examples/approvals/mcp-demo.ts
-npx tsx src/approval-checks-cli.ts --adapter examples/approvals/reference-adapter.ts
-npx tsx src/approval-checks-cli.ts --adapter examples/approvals/bypassing-adapter.ts   # five checks fail, by design
 ```
 
 `mcp-demo.ts` runs an MCP server with one simulated destructive tool and an MCP client in a single

@@ -22,6 +22,7 @@ entries are headed per package, plus the unpublished hosted-verify Worker:
 - `@bolyra/cli` (npm — `bolyra` CLI: verify, mandate issue, receipt verify)
 - `@bolyra/receipts` (npm — signed, hash-chained decision receipts)
 - `@bolyra/evc-conformance` (npm — External Verifier Contract conformance suite)
+- `@bolyra/approvals` (not published yet — approval boundary checks for agent tool calls)
 - `bolyra` (PyPI — Python SDK)
 - `integrations/hosted-verify` (private — the hosted verify Worker; headed by deploy)
 
@@ -45,6 +46,23 @@ under `contracts/deployments/` and `circuits/build/`.
   no patch release; move to 0.7.1 or a later fixed version. Details are in the repository security
   advisory GHSA-88gj-r3vj-2c9v.
 
+## @bolyra/approvals 0.1.0 (Unreleased)
+
+New package, not published to npm yet. Zero runtime dependencies.
+
+### Added
+
+- Approval boundary checks: `runApprovalChecks` and the `bolyra-approvals checks` command
+  (`npx @bolyra/approvals checks --adapter ./my-adapter.js`). One positive control and six scenarios
+  (missing approval, replay, argument substitution, wrong tool or target, expiry, forgery) run against
+  an approval flow through an operator-written adapter; the target need not use any other Bolyra
+  package. The report is ok only when all seven pass. The runner trusts the adapter's placement of its
+  dispatch hook; the checks are not a certification and are unrelated to External Verifier Contract
+  vectors.
+- `examples/`: a reference adapter over `executeApproved` from the published `@bolyra/receipts`
+  (a development dependency of this package, for the example only) and a deliberately broken adapter.
+  Not included in the npm package.
+
 ## @bolyra/receipts (Unreleased)
 
 ### Added
@@ -56,16 +74,15 @@ under `contracts/deployments/` and `circuits/build/`.
   approval by recomputed receipt hash with the existing nine link checks, and counts reuse by verified
   signer and `payloadHash`. No new receipt schema and no new cryptography. A passing result establishes
   linked, signed assertions only: not actual dispatch, human review, committed effect or log
-  completeness.
-- Approval boundary checks: `runApprovalChecks` and the `bolyra-approval-checks` command. One positive
-  control and six scenarios (missing approval, replay, argument substitution, wrong tool or target,
-  expiry, forgery) run against an approval boundary through an operator-written adapter; the target
-  need not use Bolyra receipts. The report is ok only when all seven pass. The runner trusts the
-  adapter's placement of its dispatch hook; the checks are not a certification and are unrelated to
-  External Verifier Contract vectors.
+  completeness. `export` runs on Linux and macOS.
 - `examples/approvals/`: a local MCP example with one simulated destructive tool behind an approval
-  flow, a reference adapter over `executeApproved`, and a deliberately broken adapter. Not included in
-  the npm package. `@modelcontextprotocol/sdk` 1.32.2 is a development dependency for the example only.
+  flow. Not included in the npm package. `@modelcontextprotocol/sdk` 1.32.2 is a development dependency
+  for the example only.
+
+### Changed
+
+- The approval boundary checks added on main before any release now live in `@bolyra/approvals`; they
+  were never part of a published `@bolyra/receipts`.
 
 ## @bolyra/mpp 0.8.0 (Unreleased)
 

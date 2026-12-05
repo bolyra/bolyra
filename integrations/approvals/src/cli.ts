@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
 /**
- * bolyra-approval-checks — run the approval boundary checks against an adapter.
+ * bolyra-approvals — approval boundary checks for AI agent tool calls.
  *
- *   bolyra-approval-checks --adapter <path-to-module> [--json] [--allow-not-run <id,...>]
+ *   bolyra-approvals checks --adapter <path-to-module> [--json] [--allow-not-run <id,...>]
+ *   npx @bolyra/approvals checks --adapter ./my-adapter.js
  *
  * Exit codes: 0 all seven pass (or the only gaps are explicitly allowed),
  * 1 otherwise, 2 usage, load error or a malformed adapter.
@@ -18,8 +19,8 @@ import {
   APPROVAL_CHECKS_STATEMENT,
   ApprovalChecksInputError,
   runApprovalChecks,
-} from './approval-checks';
-import type { ApprovalBoundaryAdapter, CheckId, ChecksReport } from './approval-checks';
+} from './checks';
+import type { ApprovalBoundaryAdapter, CheckId, ChecksReport } from './checks';
 
 /** Checks that can never be waived: without them the run says nothing. */
 const NOT_WAIVABLE: readonly CheckId[] = ['control', 'missing_approval'];
@@ -28,9 +29,10 @@ class UsageError extends Error {}
 
 function usage(): string {
   return `Usage:
-  bolyra-approval-checks --adapter <path-to-module> [--json] [--allow-not-run <id,...>]
+  bolyra-approvals checks --adapter <path-to-module> [--json] [--allow-not-run <id,...>]
+  npx @bolyra/approvals checks --adapter ./my-adapter.js
 
-Runs seven checks against an approval boundary through an adapter module:
+checks  Runs seven checks against an approval boundary through an adapter module:
   ${APPROVAL_CHECK_IDS.join(', ')}
 
 --adapter         A CommonJS module whose default export (or "adapter" export) implements
@@ -107,12 +109,16 @@ function printReport(out: CliOutput): void {
   process.stdout.write(lines.join('\n') + '\n');
 }
 
-async function main(argv: string[]): Promise<number> {
-  if (argv.length === 0 || argv.includes('--help') || argv.includes('-h')) {
+async function main(args: string[]): Promise<number> {
+  if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     process.stdout.write(usage() + '\n');
-    return argv.length === 0 ? 2 : 0;
+    return args.length === 0 ? 2 : 0;
   }
   try {
+    const [command, ...argv] = args;
+    if (command !== 'checks') {
+      throw new UsageError(command.startsWith('-') ? 'a command is required: checks' : `unknown command: ${command}`);
+    }
     let adapterPath: string | undefined;
     let json = false;
     let allowedNotRun: CheckId[] = [];

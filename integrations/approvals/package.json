@@ -1,0 +1,52 @@
+{
+  "name": "@bolyra/approvals",
+  "version": "0.1.0",
+  "description": "Approval boundary checks for AI agent tool calls: seven scenarios run against an approval flow through an operator-written adapter.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "bolyra-approvals": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepare": "tsc",
+    "test": "jest",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json"
+  },
+  "devDependencies": {
+    "@bolyra/receipts": "0.12.1",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^25.9.1",
+    "jest": "^30.4.2",
+    "ts-jest": "^29.2.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.5.0"
+  },
+  "files": [
+    "dist/",
+    "src/",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bolyra/bolyra.git",
+    "directory": "integrations/approvals"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "bolyra",
+    "approvals",
+    "human-in-the-loop",
+    "agent-authorization",
+    "mcp",
+    "tool-calls"
+  ],
+  "license": "Apache-2.0"
+}

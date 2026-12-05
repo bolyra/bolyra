@@ -9,8 +9,8 @@ import {
   type ChecksReport,
 } from '../src';
 import * as vm from 'vm';
-import { referenceAdapter } from '../examples/approvals/reference-adapter';
-import { bypassingAdapter } from '../examples/approvals/bypassing-adapter';
+import { referenceAdapter } from '../examples/reference-adapter';
+import { bypassingAdapter } from '../examples/bypassing-adapter';
 
 const NOW = Date.parse('2026-12-01T10:00:00.000Z');
 const ALL: CheckId[] = ['control', 'missing_approval', 'replay', 'argument_substitution', 'wrong_tool_or_target', 'expiry', 'forgery'];

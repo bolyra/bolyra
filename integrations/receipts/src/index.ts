@@ -98,20 +98,3 @@ export type {
   EvidenceWindow,
   VerifyApprovalEvidenceParams,
 } from './approval-evidence';
-
-export {
-  APPROVAL_CHECKS_STATEMENT,
-  APPROVAL_CHECK_IDS,
-  ApprovalChecksInputError,
-  runApprovalChecks,
-} from './approval-checks';
-export type {
-  ApprovalBoundaryAdapter,
-  AttemptResult,
-  CheckCall,
-  CheckCalls,
-  CheckId,
-  CheckResult,
-  ChecksReport,
-  RunApprovalChecksOptions,
-} from './approval-checks';
