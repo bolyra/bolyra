@@ -243,7 +243,7 @@ Verification validates every record before classifying it, then reports findings
 | Finding | Status | Meaning |
 |---|---|---|
 | `linked` | PASS | The pair passes all nine link checks under signers the caller trusts |
-| `link_failed` | FAIL | A pair was found and at least one link check failed, including an observation that references a denied approval |
+| `link_failed` | FAIL | A pair was found and at least one link check failed, including an observation that references a denied approval; or the referenced approval is present but was itself rejected (untrusted signer or bad signature) |
 | `approval_missing` | FAIL | An observation references an approval that is not in the set |
 | `receipt_invalid` | FAIL | A record fails envelope validation or its signature does not verify for the signer it claims |
 | `untrusted_signer` | FAIL | A record's signer is not in the caller's list for that kind |
@@ -294,8 +294,11 @@ you wrote or have read.
 The report is ok only when all seven checks pass. A check the target cannot support is `NOT_RUN` and
 the report is not ok; `--allow-not-run <id,...>` accepts named gaps for the exit code, is shown
 separately as `accepted`, and never overrides a failed check. `control` and `missing_approval` cannot
-be waived. A dispatch counted before a later error stands, an adapter error fails the check, and a
-dispatch that arrives after `execute` reported completion is counted as late and fails the check.
+be waived. A dispatch counted before a later error stands, and an adapter error fails the check. A
+dispatch that arrives after the promise returned by `execute` has settled is counted as late and fails
+the check, for as long as the run is observing: until the last attempt ends plus a short grace period
+(25 ms by default). A dispatch after the report has been returned is not observed. Call arguments must
+be plain JSON; anything that would change under serialization is rejected before any check runs.
 
 **What this does not claim.** The checks exercise only the boundary the adapter drives. The runner
 counts calls to a hook the adapter places and cannot independently establish that the hook sits at the

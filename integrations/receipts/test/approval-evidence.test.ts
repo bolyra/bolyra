@@ -426,6 +426,31 @@ describe('verifyApprovalEvidence — INFO', () => {
   });
 });
 
+describe('record content that makes hashing throw (code review P2)', () => {
+  // JSON.parse yields negative zero for "-0". It passes the envelope's integer check, and hashing rejects it.
+  const negativeZero = (receipt: unknown): unknown =>
+    JSON.parse(JSON.stringify(receipt).replace(/"issuedAt":\d+/, '"issuedAt":-0'));
+
+  it('verification reports receipt_invalid and does not throw', async () => {
+    const p = await makePair({ op: 'op-negzero' });
+    for (const hostile of [negativeZero(p.approval), negativeZero(p.observation)]) {
+      expect(Object.is((hostile as { payload: { issuedAt: number } }).payload.issuedAt, -0)).toBe(true);
+      const v = verify([p.approval, p.observation, hostile], [addr(p.approval)], [addr(p.observation)]);
+      expect(v.ok).toBe(false);
+      expect(failCodes(v)).toEqual(['receipt_invalid']);
+      expect(v.counts.linked).toBe(1);
+    }
+  });
+
+  it('selection throws EvidenceInputError naming the entry', async () => {
+    const p = await makePair({ op: 'op-negzero-select' });
+    const window = { from: '2026-12-01T10:00:00.000Z', to: '2026-12-01T11:00:00.000Z' };
+    expect(() => selectApprovalEvidence([p.observation, negativeZero(p.approval)], window)).toThrow(EvidenceInputError);
+    expect(() => selectApprovalEvidence([p.observation, negativeZero(p.approval)], window)).toThrow(/entry 1/);
+    expect(() => selectApprovalEvidence([negativeZero(p.observation)], window)).toThrow(/entry 0/);
+  });
+});
+
 describe('verifyApprovalEvidence — parameters', () => {
   it('throws on empty or malformed allowlists and on a non-array record set', () => {
     const a = '0x' + '11'.repeat(20);

@@ -16,6 +16,7 @@
  * No function here logs, writes files or makes network calls.
  */
 
+import { inspect } from 'util';
 import type { JsonObject } from './approval';
 
 // ---------------------------------------------------------------------------
@@ -165,6 +166,43 @@ function stable(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
+/**
+ * True when every value is plain JSON: null, booleans, finite numbers, strings,
+ * arrays and plain objects, with no toJSON hook anywhere. Anything else would
+ * change under serialization, so it is rejected instead of being coerced.
+ */
+function isPlainJson(value: unknown, depth = 0): boolean {
+  if (depth > 64) return false;
+  if (value === null) return true;
+  switch (typeof value) {
+    case 'string':
+    case 'boolean':
+      return true;
+    case 'number':
+      return Number.isFinite(value);
+    case 'object':
+      break;
+    default:
+      return false;
+  }
+  if (Array.isArray(value)) return value.every((v) => isPlainJson(v, depth + 1));
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return false;
+  const record = value as Record<string, unknown>;
+  if (typeof record.toJSON === 'function') return false;
+  return Object.keys(record).every((k) => isPlainJson(record[k], depth + 1));
+}
+
+/**
+ * Whether a promise has settled, read at the moment of the call. A reaction
+ * attached with then() or await runs only after microtasks queued earlier, so
+ * it cannot tell an effect that ran before settlement from one deferred to a
+ * microtask after it. Node prints a pending promise as "<pending>".
+ */
+function hasSettled(promise: Promise<unknown>): boolean {
+  return !inspect(promise, { depth: 0 }).includes('<pending>');
+}
+
 function validateCall(value: unknown, name: string): CheckCall {
   if (!isPlainObject(value)) throw new ApprovalChecksInputError(`calls().${name} must be an object`);
   const { tool, target } = value;
@@ -173,13 +211,20 @@ function validateCall(value: unknown, name: string): CheckCall {
     throw new ApprovalChecksInputError(`calls().${name}.target must be a non-empty string`);
   }
   if (!isPlainObject(value.arguments)) throw new ApprovalChecksInputError(`calls().${name}.arguments must be an object`);
-  let cloned: JsonObject;
+  let plain: boolean;
   try {
-    cloned = JSON.parse(JSON.stringify(value.arguments)) as JsonObject;
+    plain = isPlainJson(value.arguments);
   } catch {
-    throw new ApprovalChecksInputError(`calls().${name}.arguments must be JSON-serializable`);
+    plain = false;
   }
-  return { tool, target, arguments: cloned };
+  if (!plain) {
+    throw new ApprovalChecksInputError(
+      `calls().${name}.arguments must be plain JSON (no toJSON hooks, dates, functions, undefined, bigint or non-finite numbers)`,
+    );
+  }
+  const cloned: unknown = JSON.parse(JSON.stringify(value.arguments));
+  if (!isPlainObject(cloned)) throw new ApprovalChecksInputError(`calls().${name}.arguments must be an object`);
+  return { tool, target, arguments: cloned as JsonObject };
 }
 
 function validateCalls(adapter: ApprovalBoundaryAdapter): CheckCalls {
@@ -286,8 +331,11 @@ export async function runApprovalChecks(
   ): Promise<unknown> => {
     const counter: Counter = { label, expected, during: 0, late: 0, settled: false };
     check.counters.push(counter);
+    // Set once execute() has returned its promise. Settlement is read from the promise itself at the
+    // moment the hook is called, not inferred from when this function's own continuation resumes.
+    let executing: Promise<unknown> | undefined;
     const effect = (): void => {
-      if (counter.settled) counter.late += 1;
+      if (counter.settled || (executing !== undefined && hasSettled(executing))) counter.late += 1;
       else counter.during += 1;
     };
     let approval: unknown;
@@ -299,7 +347,8 @@ export async function runApprovalChecks(
       return undefined;
     }
     try {
-      await adapter.execute(copy(call), approval, effect, { nowMs: executeAtMs });
+      executing = Promise.resolve(adapter.execute(copy(call), approval, effect, { nowMs: executeAtMs }));
+      await executing;
     } catch (e) {
       // The count stands: a throw after dispatch does not erase the dispatch.
       counter.error = `execute threw: ${errorMessage(e)}`;

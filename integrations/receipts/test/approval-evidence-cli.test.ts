@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'child_process';
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -11,7 +11,7 @@ import {
   type SignedReceipt,
 } from '../src';
 
-// These tests run the BUILT entry point, the file the package's bin field ships.
+// These tests run the BUILT entry point, the file the package's bin field ships (built once in test/global-setup.js).
 const PACKAGE_ROOT = path.resolve(__dirname, '..');
 const CLI = path.join(PACKAGE_ROOT, 'dist', 'approval-evidence-cli.js');
 
@@ -78,7 +78,6 @@ function run(args: string[]): { status: number | null; stdout: string; stderr: s
 }
 
 beforeAll(async () => {
-  execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), '-p', 'tsconfig.json'], { cwd: PACKAGE_ROOT, stdio: 'pipe' });
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bolyra-approval-evidence-'));
   inside = await makePair('op-inside', T0 + 30_000);
   later = await makePair('op-later', T0 + 7_200_000);
@@ -185,6 +184,57 @@ describe('bolyra-approval-evidence (built entry)', () => {
     expect(run(['verify', input]).status).toBe(2);
     expect(run(['verify', input, '--approval-signer', inside.approval.signature.signer]).status).toBe(2);
     expect(run(['verify', input, '--approval-signer', 'not-an-address', '--execution-signer', inside.observation.signature.signer]).status).toBe(2);
+  });
+
+  // Regressions from code review.
+  it('counts blank lines toward the line limit', () => {
+    const file = path.join(tmp, 'blank-lines.ndjson');
+    fs.writeFileSync(file, JSON.stringify(inside.approval) + '\n' + JSON.stringify(inside.observation) + '\n' + '\n'.repeat(100_001));
+    const r = run(['verify', file, '--approval-signer', inside.approval.signature.signer, '--execution-signer', inside.observation.signature.signer]);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('line limit');
+  });
+
+  it('accepts a file with no trailing newline and one with a few blank lines', () => {
+    const noNewline = path.join(tmp, 'no-newline.ndjson');
+    fs.writeFileSync(noNewline, JSON.stringify(inside.approval) + '\n\n' + JSON.stringify(inside.observation));
+    const r = run(['verify', noNewline, '--approval-signer', inside.approval.signature.signer, '--execution-signer', inside.observation.signature.signer]);
+    expect(r.status).toBe(0);
+  });
+
+  it('exits 2, with no stack trace, when the input cannot be read or the output cannot be written', () => {
+    if (process.platform === 'win32' || process.getuid?.() === 0) return; // permission bits do not bind here
+    const unreadable = write('unreadable.ndjson', [inside.approval, inside.observation]);
+    fs.chmodSync(unreadable, 0o000);
+    try {
+      const r = run(['verify', unreadable, '--approval-signer', inside.approval.signature.signer, '--execution-signer', inside.observation.signature.signer]);
+      expect(r.status).toBe(2);
+      expect(r.stderr).not.toContain('    at ');
+    } finally {
+      fs.chmodSync(unreadable, 0o600);
+    }
+
+    const input = write('readonly-out.ndjson', [inside.approval, inside.observation]);
+    const locked = path.join(tmp, 'locked');
+    fs.mkdirSync(locked);
+    fs.chmodSync(locked, 0o500);
+    try {
+      const w = run(['export', '--in', input, '--from', FROM, '--to', TO, '--out', locked]);
+      expect(w.status).toBe(2);
+      expect(w.stderr).not.toContain('    at ');
+    } finally {
+      fs.chmodSync(locked, 0o700);
+    }
+    const asFile = run(['export', '--in', input, '--from', FROM, '--to', TO, '--out', input]);
+    expect(asFile.status).toBe(2);
+  });
+
+  it('export writes into an existing empty directory and never follows a planted link', () => {
+    const input = write('excl.ndjson', [inside.approval, inside.observation]);
+    const out = path.join(tmp, 'export-empty-existing');
+    fs.mkdirSync(out);
+    expect(run(['export', '--in', input, '--from', FROM, '--to', TO, '--out', out]).status).toBe(0);
+    expect(fs.readdirSync(out).sort()).toEqual(['SUMMARY.md', 'receipts.ndjson']);
   });
 
   it('exits 2 on input over the line limit, an unknown command and no arguments', () => {

@@ -197,7 +197,80 @@ describe('runApprovalChecks — failing boundaries', () => {
   });
 });
 
+describe('runApprovalChecks — settlement is observed, not inferred', () => {
+  // Regression (code review P1): an effect scheduled on the microtask queue runs after execute() has
+  // resolved but before an awaiting continuation resumes. It must be counted as late.
+  it('an effect deferred to a microtask after execute() resolved is late, not a pass', async () => {
+    const base = correctAdapter();
+    const r = await run(
+      correctAdapter({
+        approve: base.approve,
+        forge: base.forge,
+        // The boundary decides synchronously, then defers the dispatch and returns at once.
+        execute: async (call, approval, effect, opts) => {
+          let allowed = false;
+          void base.execute(call, approval, () => { allowed = true; }, opts);
+          if (allowed) queueMicrotask(effect);
+        },
+      }),
+    );
+    expect(r.ok).toBe(false);
+    const control = r.results.find((x) => x.id === 'control')!;
+    expect(control.status).toBe('FAIL');
+    expect(control.attempts[0].observedEffects).toBe(0);
+    expect(control.attempts[0].lateEffects).toBe(1);
+  });
+
+  it('an effect deferred with process.nextTick after execute() resolved is late', async () => {
+    const base = correctAdapter();
+    const r = await run(
+      correctAdapter({
+        approve: base.approve,
+        forge: base.forge,
+        execute: async (call, approval, effect, opts) => {
+          let allowed = false;
+          void base.execute(call, approval, () => { allowed = true; }, opts);
+          if (allowed) process.nextTick(effect);
+        },
+      }),
+    );
+    expect(r.ok).toBe(false);
+    expect(r.results.find((x) => x.id === 'control')!.attempts[0].lateEffects).toBe(1);
+  });
+
+  it('an effect called synchronously, or after real awaits inside execute(), is on time', async () => {
+    const base = correctAdapter();
+    const r = await run(
+      correctAdapter({
+        approve: base.approve,
+        forge: base.forge,
+        execute: async (call, approval, effect, opts) => {
+          await new Promise((resolve) => setTimeout(resolve, 2));
+          await base.execute(call, approval, effect, opts);
+          await Promise.resolve();
+        },
+      }),
+    );
+    expect(r.ok).toBe(true);
+  });
+});
+
 describe('runApprovalChecks — capabilities and inputs', () => {
+  // Regression (code review P2): a value that changes under JSON serialization must be rejected,
+  // not silently turned into a different call.
+  it('rejects call arguments outside plain JSON instead of coercing them', async () => {
+    const withArgs = (args: unknown) =>
+      run(correctAdapter({ calls: () => ({ ...CALLS, base: { ...CALLS.base, arguments: args } }) as CheckCalls }));
+    await expect(withArgs({ toJSON: () => null })).rejects.toThrow(ApprovalChecksInputError);
+    await expect(withArgs({ nested: { toJSON: () => ({ a: 1 }) } })).rejects.toThrow(/base/);
+    await expect(withArgs({ when: new Date(0) })).rejects.toThrow(ApprovalChecksInputError);
+    await expect(withArgs({ n: 1n })).rejects.toThrow(ApprovalChecksInputError);
+    await expect(withArgs({ f: () => 1 })).rejects.toThrow(ApprovalChecksInputError);
+    await expect(withArgs({ u: undefined })).rejects.toThrow(ApprovalChecksInputError);
+    await expect(withArgs({ n: Number.NaN })).rejects.toThrow(ApprovalChecksInputError);
+    await expect(withArgs([1, 2])).rejects.toThrow(ApprovalChecksInputError);
+  });
+
   it('reports NOT_RUN for absent capabilities and is not ok', async () => {
     const r = await run(correctAdapter({ forge: undefined, supportsExpiry: false, supportsSingleUse: false }));
     expect(status(r, 'forgery')).toBe('NOT_RUN');

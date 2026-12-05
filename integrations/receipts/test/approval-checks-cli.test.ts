@@ -1,8 +1,8 @@
-import { execFileSync, spawnSync } from 'child_process';
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
-// These tests run the BUILT entry point, the file the package's bin field ships.
+// These tests run the BUILT entry point, the file the package's bin field ships (built once in test/global-setup.js).
 const PACKAGE_ROOT = path.resolve(__dirname, '..');
 const CLI = path.join(PACKAGE_ROOT, 'dist', 'approval-checks-cli.js');
 const FIXTURES = path.join(__dirname, 'fixtures', 'approval-checks');
@@ -15,10 +15,6 @@ function run(args: string[], opts: { ts?: boolean } = {}): { status: number | nu
   const r = spawnSync(process.execPath, nodeArgs, { encoding: 'utf-8', cwd: PACKAGE_ROOT });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
-
-beforeAll(() => {
-  execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), '-p', 'tsconfig.json'], { cwd: PACKAGE_ROOT, stdio: 'pipe' });
-}, 120_000);
 
 describe('bolyra-approval-checks (built entry)', () => {
   it('ships with a node shebang and is declared in package.json bin', () => {

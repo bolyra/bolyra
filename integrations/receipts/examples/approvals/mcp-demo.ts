@@ -216,7 +216,7 @@ export async function runDemo(): Promise<DemoResult> {
   lines.push(`Rows remaining: ${remainingIds.join(', ')}`);
   lines.push(`Receipts logged: ${log.length}`);
 
-  // Write the log, read it back as an auditor would, select the window, verify offline.
+  // Write the log, read it back, select the window, verify offline.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bolyra-approvals-demo-'));
   let verification: EvidenceVerification;
   try {

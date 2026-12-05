@@ -44,28 +44,67 @@ Exit codes: 0 ok, 1 verification not ok, 2 usage or unreadable input.
 ${EVIDENCE_VERIFICATION_STATEMENT}`;
 }
 
-/** Reads an NDJSON file into parsed values. Blank lines are skipped. Throws UsageError on any problem. */
+/** Short, stack-free description of a filesystem failure. */
+function fsFailure(e: unknown): string {
+  const code = typeof e === 'object' && e !== null ? (e as { code?: unknown }).code : undefined;
+  return typeof code === 'string' ? code : 'unexpected filesystem error';
+}
+
+/**
+ * Reads an NDJSON file into parsed values. Blank lines are skipped when
+ * parsing but count toward the line limit. The limits are enforced on the
+ * bytes actually read, in bounded chunks, before anything is split or parsed.
+ * Throws UsageError on any problem, including any filesystem failure.
+ */
 function readNdjson(file: string): unknown[] {
-  let stat: fs.Stats;
+  const chunks: Buffer[] = [];
+  let total = 0;
+  let newlines = 0;
+  let lastByte = -1;
+  let fd: number | undefined;
   try {
-    stat = fs.statSync(file);
-  } catch {
-    throw new UsageError(`cannot read input file: ${file}`);
+    fd = fs.openSync(file, 'r');
+    if (!fs.fstatSync(fd).isFile()) throw new UsageError(`input is not a file: ${file}`);
+    const chunk = Buffer.allocUnsafe(64 * 1024);
+    for (;;) {
+      const read = fs.readSync(fd, chunk, 0, chunk.length, null);
+      if (read === 0) break;
+      total += read;
+      if (total > MAX_INPUT_BYTES) {
+        throw new UsageError(`input exceeds the ${MAX_INPUT_BYTES / (1024 * 1024)} MB limit; split it and run again`);
+      }
+      for (let i = 0; i < read; i++) {
+        if (chunk[i] === 0x0a) newlines += 1;
+      }
+      // Physical lines so far: every newline ends one; a final unterminated line is counted below.
+      if (newlines > MAX_INPUT_LINES) {
+        throw new UsageError(`input exceeds the ${MAX_INPUT_LINES} line limit; split it and run again`);
+      }
+      lastByte = chunk[read - 1];
+      chunks.push(Buffer.from(chunk.subarray(0, read)));
+    }
+  } catch (e) {
+    if (e instanceof UsageError) throw e;
+    throw new UsageError(`cannot read input file ${file}: ${fsFailure(e)}`);
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // nothing useful to do
+      }
+    }
   }
-  if (!stat.isFile()) throw new UsageError(`input is not a file: ${file}`);
-  if (stat.size > MAX_INPUT_BYTES) {
-    throw new UsageError(`input exceeds the ${MAX_INPUT_BYTES / (1024 * 1024)} MB limit; split it and run again`);
+  const physicalLines = newlines + (total > 0 && lastByte !== 0x0a ? 1 : 0);
+  if (physicalLines > MAX_INPUT_LINES) {
+    throw new UsageError(`input exceeds the ${MAX_INPUT_LINES} line limit; split it and run again`);
   }
-  const text = fs.readFileSync(file, 'utf-8');
-  const lines = text.split('\n');
+
   const out: unknown[] = [];
   let lineNumber = 0;
-  for (const line of lines) {
+  for (const line of Buffer.concat(chunks, total).toString('utf-8').split('\n')) {
     lineNumber += 1;
     if (line.trim() === '') continue;
-    if (out.length >= MAX_INPUT_LINES) {
-      throw new UsageError(`input exceeds the ${MAX_INPUT_LINES} line limit; split it and run again`);
-    }
     try {
       out.push(JSON.parse(line));
     } catch {
@@ -105,15 +144,7 @@ function runExport(args: string[]): number {
     throw e;
   }
 
-  if (fs.existsSync(out)) {
-    if (!fs.statSync(out).isDirectory()) throw new UsageError(`--out exists and is not a directory: ${out}`);
-    if (fs.readdirSync(out).length > 0) throw new UsageError(`--out directory is not empty: ${out}`);
-  } else {
-    fs.mkdirSync(out, { recursive: true });
-  }
-
   const ndjson = selection.receipts.map((r) => JSON.stringify(r)).join('\n');
-  fs.writeFileSync(path.join(out, 'receipts.ndjson'), ndjson === '' ? '' : ndjson + '\n');
 
   const summary = [
     '# Approval evidence export',
@@ -139,7 +170,34 @@ function runExport(args: string[]): number {
     EVIDENCE_VERIFICATION_STATEMENT,
     '',
   ].join('\n');
-  fs.writeFileSync(path.join(out, 'SUMMARY.md'), summary);
+
+  // Both files are created exclusively ("wx"): an existing file, or a link planted at either name, is
+  // never opened or truncated. If the second write fails, only the file this run created is removed.
+  const receiptsPath = path.join(out, 'receipts.ndjson');
+  const summaryPath = path.join(out, 'SUMMARY.md');
+  const created: string[] = [];
+  try {
+    if (fs.existsSync(out)) {
+      if (!fs.statSync(out).isDirectory()) throw new UsageError(`--out exists and is not a directory: ${out}`);
+      if (fs.readdirSync(out).length > 0) throw new UsageError(`--out directory is not empty: ${out}`);
+    } else {
+      fs.mkdirSync(out, { recursive: true });
+    }
+    fs.writeFileSync(receiptsPath, ndjson === '' ? '' : ndjson + '\n', { flag: 'wx' });
+    created.push(receiptsPath);
+    fs.writeFileSync(summaryPath, summary, { flag: 'wx' });
+    created.push(summaryPath);
+  } catch (e) {
+    for (const file of created) {
+      try {
+        fs.unlinkSync(file);
+      } catch {
+        // leave it; the error below is what the caller needs
+      }
+    }
+    if (e instanceof UsageError) throw e;
+    throw new UsageError(`cannot write to --out ${out}: ${fsFailure(e)}`);
+  }
 
   process.stdout.write(
     `Exported ${selection.executionsInWindow} execution observation(s) and ${selection.approvalsIncluded} approval receipt(s).\n` +

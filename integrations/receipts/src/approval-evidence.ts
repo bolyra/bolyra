@@ -194,7 +194,7 @@ export function selectApprovalEvidence(receipts: unknown[], window: EvidenceWind
   const approvalsByHash = new Map<string, { index: number; decidedAtMs: number }[]>();
   const executions: { index: number; approvalReceiptHash: string }[] = [];
 
-  receipts.forEach((entry, index) => {
+  const handle = (entry: unknown, index: number): void => {
     const kind = readKind(entry);
     if (kind === undefined) {
       throw new EvidenceInputError(`entry ${index}: not a receipt object with a string payload.kind`);
@@ -210,12 +210,22 @@ export function selectApprovalEvidence(receipts: unknown[], window: EvidenceWind
     } else if (kind === EXECUTION_KIND) {
       const e = validateExecutionEnvelope(entry);
       if (!e.ok) throw new EvidenceInputError(`entry ${index}: execution observation ${e.code}: ${truncate(e.detail)}`);
+      computeReceiptHash(e.receipt); // an unhashable record is malformed; throws, and is reported with its index
       const dispatchedAtMs = parseRfc3339MsZ(e.receipt.payload.execution.dispatchedAt) as number;
       if (dispatchedAtMs >= fromMs && dispatchedAtMs < toMs) {
         executions.push({ index, approvalReceiptHash: e.receipt.payload.execution.approvalReceiptHash });
       }
     } else {
       otherKinds.push({ index, kind: truncate(kind) });
+    }
+  };
+  receipts.forEach((entry, index) => {
+    try {
+      handle(entry, index);
+    } catch (e) {
+      if (e instanceof EvidenceInputError) throw e;
+      // A record that passes the envelope check can still be unhashable (for example a negative-zero number).
+      throw new EvidenceInputError(`entry ${index}: record could not be processed`);
     }
   });
 
@@ -341,7 +351,7 @@ export function verifyApprovalEvidence(params: VerifyApprovalEvidenceParams): Ev
   const seenApprovalIdentities = new Set<string>();
   const seenObservationIdentities = new Set<string>();
 
-  entries.forEach((raw, index) => {
+  const classify = (raw: unknown, index: number): void => {
     const cloned = cloneEntry(raw);
     const kind = cloned.ok ? readKind(cloned.value) : undefined;
     if (!cloned.ok || (kind !== APPROVAL_KIND && kind !== EXECUTION_KIND)) {
@@ -397,6 +407,14 @@ export function verifyApprovalEvidence(params: VerifyApprovalEvidenceParams): Ev
     const duplicate = seenObservationIdentities.has(identity);
     seenObservationIdentities.add(identity);
     executions.push({ index, receipt, signer, identity, duplicate });
+  };
+  entries.forEach((raw, index) => {
+    try {
+      classify(raw, index);
+    } catch {
+      // Never throw on record content: a record that passes the envelope check can still be unhashable.
+      add('receipt_invalid', `entry ${index}`, 'record could not be processed (it could not be hashed or read)');
+    }
   });
 
   // Approval index for linkage only: receipt hash -> first valid entry with that hash.
