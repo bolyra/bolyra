@@ -668,6 +668,43 @@ jobs:
             echo "::endgroup::"
           done
 
+  # scripts/check-release-hold.sh is what stops release.yml (and an ordinary
+  # `npm publish` from a package directory) from publishing a package whose
+  # checkout carries a RELEASE_HOLD marker. Its tests cover the script, the
+  # marker, and the guard step's position in release.yml.
+  release-hold:
+    name: Release hold guard — tests and current holds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Guard tests
+        run: node --test scripts/check-release-hold.test.js
+
+      # Informational: shows which release packages are on hold. A hold
+      # (exit 1) does not fail CI; any other non-zero exit does.
+      - name: Report holds for every release package
+        run: |
+          set -uo pipefail
+          dirs="$(grep -E '^[[:space:]]+[a-z-]+\)[[:space:]]+DIR=[^[:space:]]+[[:space:]]*;;' .github/workflows/release.yml | sed -E 's/.*DIR=([^[:space:]]+).*/\1/')"
+          if [ -z "$dirs" ]; then
+            echo "no package mapping found in release.yml" >&2
+            exit 1
+          fi
+          for d in $dirs; do
+            rc=0
+            bash scripts/check-release-hold.sh "$d" || rc=$?
+            case "$rc" in
+              0) ;;
+              1) echo "::notice::release hold on $d" ;;
+              *) echo "unexpected exit $rc for $d" >&2; exit 1 ;;
+            esac
+          done
+
   smoke-test:
     name: Smoke test — fresh install from npm
     runs-on: ubuntu-latest

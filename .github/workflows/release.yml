@@ -91,6 +91,13 @@ jobs:
 
       - uses: actions/checkout@v7.0.1
 
+      # Release hold guard: fails when the tagged commit carries a
+      # RELEASE_HOLD marker in the package directory (unreleased work that
+      # must not be published from this checkout). Must stay directly after
+      # checkout and unconditional; see scripts/check-release-hold.sh.
+      - name: Refuse a package on release hold
+        run: bash scripts/check-release-hold.sh "${{ steps.tag.outputs.dir }}"
+
       - uses: actions/setup-node@v7
         with:
           node-version: 22

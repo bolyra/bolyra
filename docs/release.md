@@ -27,6 +27,28 @@ Three things had to exist before tag-driven publishing worked:
    find yourself reaching for `NPM_TOKEN`, something is wrong — the OIDC
    flow needs no secrets.
 
+## Release holds
+
+A package directory that contains a `RELEASE_HOLD` file must not be published
+from that checkout. `scripts/check-release-hold.sh <package-dir>` enforces it
+in two places: `release.yml` runs it directly after checkout for the package
+a release tag names, and a held package runs it from its own `prepublishOnly`
+script, which stops an ordinary `npm publish` from the package directory.
+
+- Currently held: `integrations/receipts` (`@bolyra/receipts`). The file
+  states why.
+- To lift a hold, open a release PR that deletes the marker and removes the
+  directory from `HELD` in `scripts/check-release-hold.test.js`. There is no
+  override flag.
+- Maintenance fixes for a published line ship from a branch based on that
+  line's release tag, which carries no marker. Keep unreleased commands out
+  of such branches.
+
+The guard prevents accidental publication from a guarded checkout; it is not
+a registry-enforced restriction. `npm publish --ignore-scripts` and publishing
+a prebuilt tarball skip `prepublishOnly`, and a tag on a commit that predates
+the guard runs that commit's workflow file, which has no guard step.
+
 ## Per-package patch release (the common path)
 
 Use this for hotfixes that touch one package. Versions diverge across the
