@@ -233,7 +233,9 @@ bolyra-approval-evidence verify ./evidence/receipts.ndjson \
 ```
 
 `export` writes `receipts.ndjson` (the parsed input envelopes, reserialized unchanged) and an unsigned,
-informational `SUMMARY.md`. The window is half-open, `[from, to)`, by the observation's `dispatchedAt`;
+informational `SUMMARY.md`. Both are written to a private staging directory and published with a single
+rename, into a destination that does not exist yet or is an empty directory; a destination with content
+is refused and nothing in it is ever overwritten or removed. The window is half-open, `[from, to)`, by the observation's `dispatchedAt`;
 an approval decided before the window is still included when an observation in the window references
 it. A malformed approval or execution record stops the export instead of being left out. `verify`
 exits 0 when the set is ok, 1 when it is not, 2 on a usage or input error.
@@ -297,8 +299,11 @@ separately as `accepted`, and never overrides a failed check. `control` and `mis
 be waived. A dispatch counted before a later error stands, and an adapter error fails the check. A
 dispatch that arrives after the promise returned by `execute` has settled is counted as late and fails
 the check, for as long as the run is observing: until the last attempt ends plus a short grace period
-(25 ms by default). A dispatch after the report has been returned is not observed. Call arguments must
-be plain JSON; anything that would change under serialization is rejected before any check runs.
+(25 ms by default). A dispatch after the report has been returned is not observed. `execute` must
+return a native promise created for that attempt; settlement is observed through V8's promise hooks
+(Node.js 16.14 or later), so a non-native thenable or a promise that had already settled fails the
+attempt. Call arguments must be plain JSON; anything that would change under serialization (a `toJSON`
+hook, an accessor, an array hole, a date) is rejected before any check runs.
 
 **What this does not claim.** The checks exercise only the boundary the adapter drives. The runner
 counts calls to a hook the adapter places and cannot independently establish that the hook sits at the

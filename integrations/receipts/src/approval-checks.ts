@@ -16,7 +16,7 @@
  * No function here logs, writes files or makes network calls.
  */
 
-import { inspect } from 'util';
+import { promiseHooks } from 'v8';
 import type { JsonObject } from './approval';
 
 // ---------------------------------------------------------------------------
@@ -166,41 +166,53 @@ function stable(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-/**
- * True when every value is plain JSON: null, booleans, finite numbers, strings,
- * arrays and plain objects, with no toJSON hook anywhere. Anything else would
- * change under serialization, so it is rejected instead of being coerced.
- */
-function isPlainJson(value: unknown, depth = 0): boolean {
-  if (depth > 64) return false;
-  if (value === null) return true;
-  switch (typeof value) {
-    case 'string':
-    case 'boolean':
-      return true;
-    case 'number':
-      return Number.isFinite(value);
-    case 'object':
-      break;
-    default:
-      return false;
-  }
-  if (Array.isArray(value)) return value.every((v) => isPlainJson(v, depth + 1));
-  const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return false;
-  const record = value as Record<string, unknown>;
-  if (typeof record.toJSON === 'function') return false;
-  return Object.keys(record).every((k) => isPlainJson(record[k], depth + 1));
-}
+class NotPlainJson extends Error {}
 
 /**
- * Whether a promise has settled, read at the moment of the call. A reaction
- * attached with then() or await runs only after microtasks queued earlier, so
- * it cannot tell an effect that ran before settlement from one deferred to a
- * microtask after it. Node prints a pending promise as "<pending>".
+ * Builds a fresh copy of a plain-JSON value, or throws NotPlainJson.
+ *
+ * Plain JSON here means: null, booleans, strings, finite numbers other than
+ * negative zero, ordinary arrays and ordinary objects. Arrays and objects are
+ * read through their own property descriptors, so no input-defined method
+ * (toJSON, a getter) is ever called, and nothing is reread after it was
+ * checked. Rejected: other prototypes, accessors, symbol keys, array holes or
+ * extra array properties, functions, undefined, bigint, dates and the like.
+ * Anything that would change under JSON serialization is refused, not coerced.
  */
-function hasSettled(promise: Promise<unknown>): boolean {
-  return !inspect(promise, { depth: 0 }).includes('<pending>');
+function snapshotPlainJson(value: unknown, depth: number): unknown {
+  if (depth > 64) throw new NotPlainJson();
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || Object.is(value, -0)) throw new NotPlainJson();
+    return value;
+  }
+  if (typeof value !== 'object') throw new NotPlainJson();
+
+  const proto = Object.getPrototypeOf(value);
+  const keys = Reflect.ownKeys(value);
+  if (Array.isArray(value)) {
+    if (proto !== Array.prototype) throw new NotPlainJson();
+    const lengthDescriptor = Object.getOwnPropertyDescriptor(value, 'length');
+    const length = lengthDescriptor && typeof lengthDescriptor.value === 'number' ? lengthDescriptor.value : -1;
+    // Exactly the indices 0..length-1 plus "length": no holes, no extra properties, no symbols.
+    if (length < 0 || keys.length !== length + 1) throw new NotPlainJson();
+    const out: unknown[] = [];
+    for (let i = 0; i < length; i++) {
+      const d = Object.getOwnPropertyDescriptor(value, String(i));
+      if (!d || !('value' in d)) throw new NotPlainJson();
+      out.push(snapshotPlainJson(d.value, depth + 1));
+    }
+    return out;
+  }
+  if (proto !== Object.prototype && proto !== null) throw new NotPlainJson();
+  const out: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (typeof key !== 'string') throw new NotPlainJson();
+    const d = Object.getOwnPropertyDescriptor(value, key);
+    if (!d || !('value' in d) || d.enumerable !== true) throw new NotPlainJson();
+    Object.defineProperty(out, key, { value: snapshotPlainJson(d.value, depth + 1), enumerable: true, writable: true, configurable: true });
+  }
+  return out;
 }
 
 function validateCall(value: unknown, name: string): CheckCall {
@@ -211,20 +223,17 @@ function validateCall(value: unknown, name: string): CheckCall {
     throw new ApprovalChecksInputError(`calls().${name}.target must be a non-empty string`);
   }
   if (!isPlainObject(value.arguments)) throw new ApprovalChecksInputError(`calls().${name}.arguments must be an object`);
-  let plain: boolean;
+  let snapshot: unknown;
   try {
-    plain = isPlainJson(value.arguments);
+    snapshot = snapshotPlainJson(value.arguments, 0);
   } catch {
-    plain = false;
-  }
-  if (!plain) {
+    // NotPlainJson, or a hostile object that throws when inspected.
     throw new ApprovalChecksInputError(
-      `calls().${name}.arguments must be plain JSON (no toJSON hooks, dates, functions, undefined, bigint or non-finite numbers)`,
+      `calls().${name}.arguments must be plain JSON: no toJSON hooks, accessors, array holes, dates, functions, ` +
+        'undefined, bigint, symbols, negative zero or non-finite numbers',
     );
   }
-  const cloned: unknown = JSON.parse(JSON.stringify(value.arguments));
-  if (!isPlainObject(cloned)) throw new ApprovalChecksInputError(`calls().${name}.arguments must be an object`);
-  return { tool, target, arguments: cloned as JsonObject };
+  return { tool, target, arguments: snapshot as JsonObject };
 }
 
 function validateCalls(adapter: ApprovalBoundaryAdapter): CheckCalls {
@@ -304,6 +313,9 @@ export async function runApprovalChecks(
   adapter: ApprovalBoundaryAdapter,
   options: RunApprovalChecksOptions = {},
 ): Promise<ChecksReport> {
+  if (typeof promiseHooks?.onSettled !== 'function') {
+    throw new ApprovalChecksInputError('this runtime has no v8.promiseHooks.onSettled; Node.js 16.14 or later is required');
+  }
   validateAdapter(adapter);
   const calls = validateCalls(adapter);
   const nowMs = options.nowMs ?? Date.now();
@@ -331,12 +343,15 @@ export async function runApprovalChecks(
   ): Promise<unknown> => {
     const counter: Counter = { label, expected, during: 0, late: 0, settled: false };
     check.counters.push(counter);
-    // Set once execute() has returned its promise. Settlement is read from the promise itself at the
-    // moment the hook is called, not inferred from when this function's own continuation resumes.
-    let executing: Promise<unknown> | undefined;
+    // One sequence orders hook calls against promise settlements. Whether an effect was on time is
+    // decided from that order once execute()'s promise has settled, not from when this function's
+    // own continuation happens to resume (a reaction runs only after microtasks queued earlier).
+    let sequence = 0;
+    const effectSequence: number[] = [];
+    const settledAt = new WeakMap<object, number>();
     const effect = (): void => {
-      if (counter.settled || (executing !== undefined && hasSettled(executing))) counter.late += 1;
-      else counter.during += 1;
+      if (counter.settled) counter.late += 1;
+      else effectSequence.push(++sequence);
     };
     let approval: unknown;
     try {
@@ -346,14 +361,43 @@ export async function runApprovalChecks(
       counter.settled = true;
       return undefined;
     }
+    // V8 reports every promise settlement to this hook, on the raw promise, whatever its class.
+    const stopObserving = promiseHooks.onSettled((promise) => {
+      settledAt.set(promise, ++sequence);
+    });
+    let returned: unknown;
+    let returnedAPromise = false;
     try {
-      executing = Promise.resolve(adapter.execute(copy(call), approval, effect, { nowMs: executeAtMs }));
-      await executing;
+      returned = adapter.execute(copy(call), approval, effect, { nowMs: executeAtMs });
+      if (returned instanceof Promise) {
+        returnedAPromise = true;
+        await returned;
+      } else {
+        counter.error = 'execute() must return a native promise; a plain value or a non-native thenable cannot be observed';
+      }
     } catch (e) {
       // The count stands: a throw after dispatch does not erase the dispatch.
       counter.error = `execute threw: ${errorMessage(e)}`;
+    } finally {
+      stopObserving();
     }
     counter.settled = true;
+
+    const settlement = returnedAPromise ? settledAt.get(returned as object) : undefined;
+    if (returnedAPromise && settlement === undefined) {
+      // No settlement was seen during the attempt, yet the promise is settled: it settled before
+      // execute() was called, so it says nothing about when this attempt's dispatch finished.
+      counter.late += effectSequence.length;
+      counter.error = counter.error ?? 'execute() returned a promise that had already settled before the attempt began';
+    } else if (settlement !== undefined) {
+      for (const at of effectSequence) {
+        if (at < settlement) counter.during += 1;
+        else counter.late += 1;
+      }
+    } else {
+      // execute() threw synchronously or returned something unobservable: count what was seen, as seen.
+      counter.during += effectSequence.length;
+    }
     return approval;
   };
 

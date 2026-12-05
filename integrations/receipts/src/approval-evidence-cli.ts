@@ -11,7 +11,6 @@
  */
 
 import * as fs from 'fs';
-import * as path from 'path';
 import {
   EVIDENCE_VERIFICATION_STATEMENT,
   EvidenceInputError,
@@ -19,6 +18,7 @@ import {
   verifyApprovalEvidence,
 } from './approval-evidence';
 import type { EvidenceVerification } from './approval-evidence';
+import { ExportWriteError, publishEvidenceExport } from './approval-evidence-export';
 
 const MAX_INPUT_BYTES = 50 * 1024 * 1024;
 const MAX_INPUT_LINES = 100_000;
@@ -171,32 +171,14 @@ function runExport(args: string[]): number {
     '',
   ].join('\n');
 
-  // Both files are created exclusively ("wx"): an existing file, or a link planted at either name, is
-  // never opened or truncated. If the second write fails, only the file this run created is removed.
-  const receiptsPath = path.join(out, 'receipts.ndjson');
-  const summaryPath = path.join(out, 'SUMMARY.md');
-  const created: string[] = [];
   try {
-    if (fs.existsSync(out)) {
-      if (!fs.statSync(out).isDirectory()) throw new UsageError(`--out exists and is not a directory: ${out}`);
-      if (fs.readdirSync(out).length > 0) throw new UsageError(`--out directory is not empty: ${out}`);
-    } else {
-      fs.mkdirSync(out, { recursive: true });
-    }
-    fs.writeFileSync(receiptsPath, ndjson === '' ? '' : ndjson + '\n', { flag: 'wx' });
-    created.push(receiptsPath);
-    fs.writeFileSync(summaryPath, summary, { flag: 'wx' });
-    created.push(summaryPath);
+    publishEvidenceExport(out, [
+      { name: 'receipts.ndjson', content: ndjson === '' ? '' : ndjson + '\n' },
+      { name: 'SUMMARY.md', content: summary },
+    ]);
   } catch (e) {
-    for (const file of created) {
-      try {
-        fs.unlinkSync(file);
-      } catch {
-        // leave it; the error below is what the caller needs
-      }
-    }
-    if (e instanceof UsageError) throw e;
-    throw new UsageError(`cannot write to --out ${out}: ${fsFailure(e)}`);
+    if (e instanceof ExportWriteError) throw new UsageError(e.message);
+    throw e;
   }
 
   process.stdout.write(

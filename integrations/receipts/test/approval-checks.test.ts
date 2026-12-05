@@ -238,6 +238,107 @@ describe('runApprovalChecks — settlement is observed, not inferred', () => {
     expect(r.results.find((x) => x.id === 'control')!.attempts[0].lateEffects).toBe(1);
   });
 
+  // Regressions (second code review): settlement must be observed on the raw promise, whatever its class
+  // and however it was produced.
+  const decide = (base: ApprovalBoundaryAdapter, call: CheckCall, approval: unknown, opts: { nowMs: number }): boolean => {
+    let allowed = false;
+    void base.execute(call, approval, () => { allowed = true; }, opts);
+    return allowed;
+  };
+
+  it('a settled Promise subclass that defers its effect is late', async () => {
+    class Sub<T> extends Promise<T> {}
+    const base = correctAdapter();
+    const r = await run(
+      correctAdapter({
+        approve: base.approve,
+        forge: base.forge,
+        execute: (call, approval, effect, opts) => {
+          const p = Sub.resolve() as Promise<void>;
+          if (decide(base, call, approval, opts)) queueMicrotask(effect);
+          return p;
+        },
+      }),
+    );
+    expect(r.ok).toBe(false);
+    expect(r.results.find((x) => x.id === 'control')!.attempts[0].lateEffects).toBe(1);
+  });
+
+  it('a promise that resolves and then dispatches inside its executor is late', async () => {
+    const base = correctAdapter();
+    const r = await run(
+      correctAdapter({
+        approve: base.approve,
+        forge: base.forge,
+        execute: (call, approval, effect, opts) =>
+          new Promise<void>((resolve) => {
+            resolve();
+            if (decide(base, call, approval, opts)) effect();
+          }),
+      }),
+    );
+    expect(r.ok).toBe(false);
+    const control = r.results.find((x) => x.id === 'control')!;
+    expect(control.attempts[0].observedEffects).toBe(0);
+    expect(control.attempts[0].lateEffects).toBe(1);
+  });
+
+  it('a promise that was already settled before the attempt cannot vouch for a dispatch', async () => {
+    const base = correctAdapter();
+    const cached = Promise.resolve();
+    const r = await run(
+      correctAdapter({
+        approve: base.approve,
+        forge: base.forge,
+        execute: (call, approval, effect, opts) => {
+          if (decide(base, call, approval, opts)) effect();
+          return cached;
+        },
+      }),
+    );
+    expect(r.ok).toBe(false);
+    const control = r.results.find((x) => x.id === 'control')!;
+    expect(control.status).toBe('FAIL');
+    expect(control.attempts[0].error).toContain('already settled');
+  });
+
+  it('a non-native thenable from execute() is rejected for that attempt', async () => {
+    const base = correctAdapter();
+    const r = await run(
+      correctAdapter({
+        approve: base.approve,
+        forge: base.forge,
+        execute: ((call: CheckCall, approval: unknown, effect: () => void, opts: { nowMs: number }) => {
+          if (decide(base, call, approval, opts)) effect();
+          return { then: (resolve: () => void) => resolve() };
+        }) as unknown as ApprovalBoundaryAdapter['execute'],
+      }),
+    );
+    expect(r.ok).toBe(false);
+    expect(r.results.find((x) => x.id === 'control')!.attempts[0].error).toContain('native promise');
+  });
+
+  it('legitimate shapes stay on time: subclass, sync effect then resolve, returning a pending inner promise', async () => {
+    class Sub<T> extends Promise<T> {}
+    type Shape = (base: ApprovalBoundaryAdapter) => ApprovalBoundaryAdapter['execute'];
+    const shapes: Shape[] = [
+      (base) => (call, approval, effect, opts) => new Sub<void>((resolve) => { if (decide(base, call, approval, opts)) effect(); resolve(); }),
+      (base) => (call, approval, effect, opts) => { if (decide(base, call, approval, opts)) effect(); return Promise.resolve(); },
+      (base) => async (call, approval, effect, opts) =>
+        (async () => { await new Promise((r) => setTimeout(r, 2)); if (decide(base, call, approval, opts)) effect(); })(),
+      (base) => (call, approval, effect, opts) =>
+        new Promise<void>((resolve) => {
+          resolve(new Promise<void>((r) => setTimeout(r, 2)).then(() => { if (decide(base, call, approval, opts)) effect(); }));
+        }),
+    ];
+    for (const shape of shapes) {
+      const base = correctAdapter();
+      const r = await run(correctAdapter({ approve: base.approve, forge: base.forge, execute: shape(base) }));
+      expect(r.results.map((x) => [x.id, x.status])).toEqual(ALL.map((id) => [id, 'PASS']));
+      expect(r.ok).toBe(true);
+    }
+  });
+
   it('an effect called synchronously, or after real awaits inside execute(), is on time', async () => {
     const base = correctAdapter();
     const r = await run(
@@ -269,6 +370,33 @@ describe('runApprovalChecks — capabilities and inputs', () => {
     await expect(withArgs({ u: undefined })).rejects.toThrow(ApprovalChecksInputError);
     await expect(withArgs({ n: Number.NaN })).rejects.toThrow(ApprovalChecksInputError);
     await expect(withArgs([1, 2])).rejects.toThrow(ApprovalChecksInputError);
+  });
+
+  // Regression (second code review): arrays must get the same scrutiny as objects.
+  it('rejects arrays with hooks, holes, extra properties or accessors, and never calls input-defined methods', async () => {
+    const withArgs = (args: unknown) =>
+      run(correctAdapter({ calls: () => ({ ...CALLS, base: { ...CALLS.base, arguments: args } }) as CheckCalls }));
+    let called = false;
+    const hooked: unknown[] = ['o-1'];
+    (hooked as unknown as { toJSON: () => null }).toJSON = () => { called = true; return null; };
+    await expect(withArgs({ ids: hooked })).rejects.toThrow(ApprovalChecksInputError);
+    expect(called).toBe(false);
+
+    // eslint-disable-next-line no-sparse-arrays
+    await expect(withArgs({ ids: ['o-1', , 'o-3'] })).rejects.toThrow(ApprovalChecksInputError);
+    const extra: unknown[] = ['o-1'];
+    (extra as unknown as { note: string }).note = 'x';
+    await expect(withArgs({ ids: extra })).rejects.toThrow(ApprovalChecksInputError);
+    class Odd extends Array<string> {}
+    await expect(withArgs({ ids: Odd.from(['o-1']) })).rejects.toThrow(ApprovalChecksInputError);
+
+    let read = 0;
+    const getter = {};
+    Object.defineProperty(getter, 'table', { enumerable: true, get: () => { read += 1; return 'orders'; } });
+    await expect(withArgs(getter)).rejects.toThrow(ApprovalChecksInputError);
+    expect(read).toBe(0);
+    await expect(withArgs({ n: -0 })).rejects.toThrow(ApprovalChecksInputError);
+    await expect(withArgs({ [Symbol('s')]: 1, table: 'orders' })).rejects.toThrow(ApprovalChecksInputError);
   });
 
   it('reports NOT_RUN for absent capabilities and is not ok', async () => {

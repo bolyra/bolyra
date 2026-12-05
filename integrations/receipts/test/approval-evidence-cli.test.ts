@@ -219,7 +219,8 @@ describe('bolyra-approval-evidence (built entry)', () => {
     fs.mkdirSync(locked);
     fs.chmodSync(locked, 0o500);
     try {
-      const w = run(['export', '--in', input, '--from', FROM, '--to', TO, '--out', locked]);
+      // The parent of --out is read-only, so the staging directory cannot be created.
+      const w = run(['export', '--in', input, '--from', FROM, '--to', TO, '--out', path.join(locked, 'evidence')]);
       expect(w.status).toBe(2);
       expect(w.stderr).not.toContain('    at ');
     } finally {
