@@ -31,7 +31,7 @@
 
 ## Who we are
 
-Bolyra (ZKProva Inc.) builds the verification layer for agent actions: the open External Verifier Contract v1, `bolyra verify`, and the gateway/shield enforcement points — 12+ open-source packages on npm/PyPI, current releases published with OIDC provenance. Patent-pending ZK delegation and human-uniqueness proofs power the privacy upgrade tier.
+Bolyra (ZKProva Inc.) builds the verification layer for agent actions: the open External Verifier Contract v1, `bolyra verify`, and the gateway/shield enforcement points — 12+ open-source packages on npm/PyPI, current releases published with OIDC provenance (except the manually published first version of `@bolyra/approvals`). Patent-pending ZK delegation and human-uniqueness proofs power the privacy upgrade tier.
 
 **Next step:** 20-minute technical fit call → we propose the integration point → signature → week 1 starts.
 

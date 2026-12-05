@@ -604,8 +604,8 @@ jobs:
       # (not just @bolyra/sdk — cli/gateway/ai also depend on mcp/receipts) so
       # the audit gates the tree a consumer would get from THIS commit, and
       # --package-lock-only means no build artifacts are needed on disk.
-      # Covers 14 entries: 12 published packages, the not-yet-published
-      # @bolyra/approvals, and the operated hosted-verify. The dependency-free
+      # Covers 14 entries: 13 published packages (including @bolyra/approvals)
+      # and the operated hosted-verify. The dependency-free
       # @bolyra/evc-conformance has nothing to audit and stays outside the loop.
       - name: Audit all packages (runtime deps)
         run: |

@@ -169,4 +169,8 @@ a maintainer laptop using personal access tokens. Four tokens leaked
 through chat transcripts during that period; all have been revoked. From
 @bolyra/sdk@0.3.2 (and the next patch of every other package) onward,
 every release ships with a provenance attestation and no long-lived
-credential ever touches disk.
+credential ever touches disk. One exception: `@bolyra/approvals` 0.1.0
+(2026-12-05), the first version of a new package name, was published
+manually from a maintainer machine with an npm login session and has no
+provenance attestation, because npm can attach a Trusted Publisher only to a package
+that already exists.
