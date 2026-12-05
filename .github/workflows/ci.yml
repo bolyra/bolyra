@@ -593,6 +593,9 @@ jobs:
           npm install -g npm@11.6.2
           npm --version
 
+      - name: Audit script tests (stubbed npm, no network)
+        run: node --test scripts/audit-runtime-deps.test.js
+
       # Audit each published package's runtime dependencies. We use
       # --omit=dev so we only gate on advisories reachable from shipped code;
       # dev-only advisories (Hardhat toolchain, circom_tester, etc.) are
@@ -600,73 +603,20 @@ jobs:
       # alerts". --audit-level=high means low/moderate are reported but do
       # not fail the build; high and critical fail.
       #
-      # Every package resolves its LOCAL @bolyra/* siblings via file: rewrites
-      # (not just @bolyra/sdk — cli/gateway/ai also depend on mcp/receipts) so
-      # the audit gates the tree a consumer would get from THIS commit, and
-      # --package-lock-only means no build artifacts are needed on disk.
+      # Local @bolyra/* dependencies are resolved from this checkout via file:
+      # rewrites (not just @bolyra/sdk — cli/gateway/ai also depend on
+      # mcp/receipts), and --package-lock-only means no build artifacts are
+      # needed on disk. Each audited package's root-level npm overrides apply
+      # to its resolved tree. These results do not establish the dependency
+      # versions installed by downstream consumers.
       # Covers 14 entries: 13 published packages (including @bolyra/approvals)
       # and the operated hosted-verify. The dependency-free
       # @bolyra/evc-conformance has nothing to audit and stays outside the loop.
+      # The loop lives in scripts/audit-runtime-deps.sh so it can be run
+      # outside CI. It audits EVERY entry and fails at the end if any failed;
+      # an earlier failure no longer hides the state of later packages.
       - name: Audit all packages (runtime deps)
-        run: |
-          set -euo pipefail
-          export BOLYRA_REPO_ROOT="$PWD"
-          for dir in \
-            sdk \
-            integrations/receipts \
-            delegation \
-            circuits-package \
-            integrations/mcp \
-            integrations/openclaw \
-            integrations/payment-protocols \
-            integrations/cli \
-            integrations/gateway \
-            integrations/ai \
-            integrations/shield \
-            integrations/mpp-payments \
-            integrations/approvals \
-            integrations/hosted-verify
-          do
-            echo "::group::Audit $dir"
-            (
-              cd "$dir"
-              node -e '
-                const fs = require("fs"), path = require("path");
-                const local = {
-                  "@bolyra/sdk": "sdk",
-                  "@bolyra/receipts": "integrations/receipts",
-                  "@bolyra/delegation": "delegation",
-                  "@bolyra/circuits": "circuits-package",
-                  "@bolyra/mcp": "integrations/mcp",
-                  "@bolyra/openclaw": "integrations/openclaw",
-                  "@bolyra/payment-protocols": "integrations/payment-protocols",
-                  "@bolyra/cli": "integrations/cli",
-                  "@bolyra/gateway": "integrations/gateway",
-                  "@bolyra/ai": "integrations/ai",
-                  "@bolyra/shield": "integrations/shield",
-                  "@bolyra/mpp": "integrations/mpp-payments",
-                  "@bolyra/approvals": "integrations/approvals",
-                };
-                const root = process.env.BOLYRA_REPO_ROOT;
-                const p = JSON.parse(fs.readFileSync("package.json"));
-                for (const name of Object.keys(p.dependencies || {})) {
-                  if (local[name]) {
-                    p.dependencies[name] =
-                      "file:" + path.relative(process.cwd(), path.join(root, local[name]));
-                  }
-                }
-                fs.writeFileSync("package.json", JSON.stringify(p, null, 2));
-              '
-              rm -f package-lock.json
-              # --ignore-scripts: file:-linked siblings (and the package itself)
-              # may declare prepare/build hooks (e.g. receipts' `prepare: tsc`)
-              # that cannot run without node_modules — the audit only needs
-              # dependency resolution, never lifecycle scripts.
-              npm install --package-lock-only --ignore-scripts
-              npm audit --omit=dev --audit-level=high
-            )
-            echo "::endgroup::"
-          done
+        run: bash scripts/audit-runtime-deps.sh
 
   # scripts/check-release-hold.sh is what stops release.yml (and an ordinary
   # `npm publish` from a package directory) from publishing a package whose
