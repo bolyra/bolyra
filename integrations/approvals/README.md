@@ -4,9 +4,7 @@ Approval boundary checks for AI agent tool calls. Seven scenarios run against an
 adapter its operator writes: one positive control and six ways an approval is commonly not bound to the
 call that runs. The target does not have to use any other Bolyra package.
 
-**Status: 0.1.0 is not published to npm yet.** Run it from a repository checkout (see
-[Running from a checkout](#running-from-a-checkout)). The package currently contains the boundary checks
-only.
+This package contains the boundary checks only.
 
 ## Use
 
