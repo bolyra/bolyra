@@ -154,6 +154,15 @@ auditors can independently confirm our reasoning.
   ships an advisory fix. We will publish a new `@bolyra/mcp` minor whenever
   the peer range needs to widen.
 
+- **`ws` consumer caveat (`@bolyra/sdk` and its dependants).** The
+  repository's updated `ws` overrides select `8.23.1`, addressing
+  GHSA-37g9-w4hg-h9qr in those repository installations. npm ignores
+  overrides declared by installed dependencies, so these pins do not force a
+  patched `ws` in downstream applications. Consumers must inspect their own
+  resolved dependency tree, update affected dependencies or configure an
+  appropriate application-root override, and rerun
+  `npm audit --omit=dev --audit-level=high`.
+
 - **`next` + `sharp` advisories in `apps/wallet/`.** The wallet app is an
   unpublished placeholder outside the audit gate. Its `next` advisories
   require a framework major upgrade, and its `sharp` (0.34.x, patched in
@@ -172,10 +181,13 @@ published packages — `sdk`, `integrations/receipts`, `delegation`,
 runtime dependencies — plus the
 operated `integrations/hosted-verify`; the dependency-free
 `integrations/evc-conformance` has nothing to audit and is outside the loop)
-on every push and pull request to `main`, resolving local `@bolyra/*`
-siblings via `file:` rewrites so the audited tree matches what a consumer
-would install from that commit. A new high or critical runtime advisory
-will fail CI. The job intentionally excludes dev dependencies —
+on every push and pull request to `main`. Local `@bolyra/*` dependencies are
+resolved from this checkout via `file:` rewrites. Each audited package's
+root-level npm overrides apply to its resolved tree. These results do not
+establish the dependency versions installed by downstream consumers. A new
+high or critical runtime advisory will fail CI. The loop is `scripts/audit-runtime-deps.sh`: it audits every
+entry and fails at the end if any entry failed, so one failing package does
+not hide the state of the others. The job intentionally excludes dev dependencies —
 runtime-reachable risk is the gate.
 
 A separate `lockfiles` job runs `scripts/verify-lockfiles.sh`, which
