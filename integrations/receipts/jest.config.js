@@ -2,6 +2,7 @@ module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
   testMatch: ['**/test/**/*.test.ts'],
+  globalSetup: '<rootDir>/test/global-setup.js',
   transformIgnorePatterns: [
     'node_modules/(?!(@noble)/)',
   ],

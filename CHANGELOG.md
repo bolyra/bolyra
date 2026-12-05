@@ -45,6 +45,28 @@ under `contracts/deployments/` and `circuits/build/`.
   no patch release; move to 0.7.1 or a later fixed version. Details are in the repository security
   advisory GHSA-88gj-r3vj-2c9v.
 
+## @bolyra/receipts (Unreleased)
+
+### Added
+
+- Approval evidence export and offline verification: `selectApprovalEvidence`, `verifyApprovalEvidence`
+  and the `bolyra-approval-evidence` command (`export`, `verify`). Selection takes the execution
+  observations dispatched in a half-open window and the approval receipts they reference. Verification
+  validates every record, takes trusted signers only from the caller, links each observation to its
+  approval by recomputed receipt hash with the existing nine link checks, and counts reuse by verified
+  signer and `payloadHash`. No new receipt schema and no new cryptography. A passing result establishes
+  linked, signed assertions only: not actual dispatch, human review, committed effect or log
+  completeness.
+- Approval boundary checks: `runApprovalChecks` and the `bolyra-approval-checks` command. One positive
+  control and six scenarios (missing approval, replay, argument substitution, wrong tool or target,
+  expiry, forgery) run against an approval boundary through an operator-written adapter; the target
+  need not use Bolyra receipts. The report is ok only when all seven pass. The runner trusts the
+  adapter's placement of its dispatch hook; the checks are not a certification and are unrelated to
+  External Verifier Contract vectors.
+- `examples/approvals/`: a local MCP example with one simulated destructive tool behind an approval
+  flow, a reference adapter over `executeApproved`, and a deliberately broken adapter. Not included in
+  the npm package. `@modelcontextprotocol/sdk` 1.32.2 is a development dependency for the example only.
+
 ## @bolyra/mpp 0.8.0 (Unreleased)
 
 ### Changed (breaking)

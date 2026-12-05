@@ -82,3 +82,36 @@ export type {
   ReturnedExecution,
   VerifyLinkParams,
 } from './approval';
+
+export {
+  EVIDENCE_VERIFICATION_STATEMENT,
+  EvidenceInputError,
+  selectApprovalEvidence,
+  verifyApprovalEvidence,
+} from './approval-evidence';
+export type {
+  EvidenceFinding,
+  EvidenceFindingCode,
+  EvidenceFindingStatus,
+  EvidenceSelection,
+  EvidenceVerification,
+  EvidenceWindow,
+  VerifyApprovalEvidenceParams,
+} from './approval-evidence';
+
+export {
+  APPROVAL_CHECKS_STATEMENT,
+  APPROVAL_CHECK_IDS,
+  ApprovalChecksInputError,
+  runApprovalChecks,
+} from './approval-checks';
+export type {
+  ApprovalBoundaryAdapter,
+  AttemptResult,
+  CheckCall,
+  CheckCalls,
+  CheckId,
+  CheckResult,
+  ChecksReport,
+  RunApprovalChecksOptions,
+} from './approval-checks';

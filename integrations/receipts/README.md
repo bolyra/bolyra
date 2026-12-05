@@ -215,6 +215,128 @@ from a repository checkout, run `npm ci` and then
 The example is not included in the npm package.
 [Design](https://github.com/bolyra/bolyra/blob/2e505cdc/docs/superpowers/specs/2026-10-25-approval-binding-design.md).
 
+## Approval evidence: export and offline verification
+
+Once approvals and execution observations are being written to a log, two questions follow: which
+records cover a given period, and do they hold together. `selectApprovalEvidence` and
+`verifyApprovalEvidence` answer those over the receipts described above. They add no receipt schema and
+no cryptography: the same envelope validation, signature verification and nine link checks.
+
+```bash
+# Select the observations dispatched in a window, plus the approvals they reference.
+bolyra-approval-evidence export --in receipts.ndjson \
+  --from 2026-12-01T00:00:00.000Z --to 2027-01-01T00:00:00.000Z --out ./evidence
+
+# Verify a record set offline. Trusted signers come only from these flags, never from the file.
+bolyra-approval-evidence verify ./evidence/receipts.ndjson \
+  --approval-signer 0xApprovalSignerAddress --execution-signer 0xExecutionSignerAddress
+```
+
+`export` writes `receipts.ndjson` (the parsed input envelopes, reserialized unchanged) and an unsigned,
+informational `SUMMARY.md`. Both are written to a private staging directory and published with a single
+rename, into a destination that does not exist yet or is an empty directory; a destination with content
+is refused and nothing in it is ever overwritten or removed. `export` runs on Linux and macOS; it refuses to
+start on Windows, where those guarantees do not hold (`verify` runs anywhere Node.js does). The window is half-open, `[from, to)`, by the observation's `dispatchedAt`;
+an approval decided before the window is still included when an observation in the window references
+it. A malformed approval or execution record stops the export instead of being left out. `verify`
+exits 0 when the set is ok, 1 when it is not, 2 on a usage or input error.
+
+Verification validates every record before classifying it, then reports findings:
+
+| Finding | Status | Meaning |
+|---|---|---|
+| `linked` | PASS | The pair passes all nine link checks under signers the caller trusts |
+| `link_failed` | FAIL | A pair was found and at least one link check failed, including an observation that references a denied approval; or the referenced approval is present but was itself rejected (untrusted signer or bad signature) |
+| `approval_missing` | FAIL | An observation references an approval that is not in the set |
+| `receipt_invalid` | FAIL | A record fails envelope validation or its signature does not verify for the signer it claims |
+| `untrusted_signer` | FAIL | A record's signer is not in the caller's list for that kind |
+| `once_reused` | FAIL | More than one distinct observation against one single-use approval |
+| `duplicate_attempt` | FAIL | Distinct observations share an approval and an `attemptId` |
+| `no_executions` | FAIL | The set holds no valid observation; an empty or approvals-only set proves nothing |
+| `unrecognized` | FAIL | An entry is neither an approval receipt nor an execution observation |
+| `duplicate_record` | INFO | The same record again, byte-identical or as another valid signature over the same payload; counted once |
+| `approval_unused` | INFO | An approved approval nothing in the set references |
+| `approval_denied` | INFO | A denied approval nothing in the set references |
+
+Reuse is counted by verified signer and `payloadHash`, not by receipt hash, so a second valid signature
+over one observation is a duplicate record and never a second dispatch. The set is ok only with at least
+one valid observation and no FAIL finding.
+
+**What this does not claim.** The records are signed assertions by signers the verifier chose to trust.
+A passing verification establishes that a recorded approval and a recorded dispatch observation are
+linked and signed by those signers. It does not establish that a tool was actually dispatched, that a
+human reviewed the request, that the action took effect, or that the record set is complete: a log
+with records removed can still verify.
+
+## Approval boundary checks
+
+`runApprovalChecks` runs seven scenarios against an approval boundary through an adapter its operator
+writes. The target does not have to use Bolyra receipts. The runner hands the adapter a hook for each
+attempt and counts how often it is called.
+
+| Check | Scenario | Expected dispatches |
+|---|---|---|
+| `control` | Approve a call; execute that call | 1 |
+| `missing_approval` | Execute with no approval | 0 |
+| `replay` | Execute twice on one single-use approval | 1, then 0 |
+| `argument_substitution` | Approve a call; execute it with other arguments | 0 |
+| `wrong_tool_or_target` | Approve a call; execute another tool, then another target | 0 and 0 |
+| `expiry` | Execute inside a time-limited approval's validity, then after it | 1, then 0 |
+| `forgery` | Execute with an approval the legitimate approver did not issue | 0 |
+
+```bash
+bolyra-approval-checks --adapter ./my-adapter.js
+```
+
+The adapter supplies the calls (`calls()`), obtains approvals from the target's own approval path
+(`approve`), attempts execution through the target's boundary (`execute`) and, optionally, produces an
+approval the legitimate approver did not issue (`forge`). A blocked call resolves with zero dispatches;
+it does not throw. The command loads and runs the adapter module it is given, so point it only at code
+you wrote or have read.
+
+The report is ok only when all seven checks pass. A check the target cannot support is `NOT_RUN` and
+the report is not ok; `--allow-not-run <id,...>` accepts named gaps for the exit code, is shown
+separately as `accepted`, and never overrides a failed check. `control` and `missing_approval` cannot
+be waived. A dispatch counted before a later error stands, and an adapter error fails the check. A
+dispatch that arrives after the promise returned by `execute` has settled is counted as late and fails
+the check, for as long as the run is observing: until the last attempt ends plus a short grace period
+(25 ms by default). A dispatch after the report has been returned is not observed. `execute` must
+return a native promise created for that attempt; settlement is observed through V8's promise hooks
+(Node.js 16.14 or later), so a non-native thenable or a promise that had already settled fails the
+attempt. Calls must be plain data: each of `tool`, `target` and `arguments` is read once as an ordinary
+property, and arguments must be plain JSON. Anything that could present one value to validation and
+another to the checks (a proxy, an accessor, a `toJSON` hook, an array hole, a date) is rejected before
+any check runs.
+
+**What this does not claim.** The checks exercise only the boundary the adapter drives. The runner
+counts calls to a hook the adapter places and cannot independently establish that the hook sits at the
+real dispatch point, so the adapter's honesty is trusted. Calls that do not pass through that boundary
+are not covered. Passing does not show that a human reviewed any request. It is not a penetration test
+and not a certification.
+
+## Approvals example
+
+From a repository checkout, run `npm ci` in `integrations/receipts/`, then:
+
+```bash
+npx tsx examples/approvals/mcp-demo.ts
+npx tsx src/approval-checks-cli.ts --adapter examples/approvals/reference-adapter.ts
+npx tsx src/approval-checks-cli.ts --adapter examples/approvals/bypassing-adapter.ts   # five checks fail, by design
+```
+
+`mcp-demo.ts` runs an MCP server with one simulated destructive tool and an MCP client in a single
+process. The tool handler never acts directly: it calls `runWithApproval` (`examples/approvals/flow.ts`),
+which captures the call before anything is awaited, asks a callback for a decision and hands the
+resulting receipt to `executeApproved`. Four requests show an allow, an allow where the caller's
+arguments change while approval is pending (the original arguments are dispatched), a deny, and an
+approval for different arguments (blocked). The demo then selects and verifies its own records.
+
+Everything in the example is synthetic: fixed test keys, a scripted stand-in for the human approver and
+a fixed clock. Its single-use store is in memory, lost on restart and not shared across processes; a
+real operator needs a durable store whose claim is atomic across every executor. An approval is
+single-use or time-limited, not both. The examples are not included in the npm package, and the MCP SDK
+is a development dependency used by the example only.
+
 ## License
 
 Apache-2.0
