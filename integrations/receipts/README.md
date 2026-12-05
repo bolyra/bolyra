@@ -273,7 +273,7 @@ with records removed can still verify.
 The approval boundary checks (seven scenarios run against an approval flow through an operator-written
 adapter) live in their own package, `@bolyra/approvals`, in
 [`integrations/approvals`](https://github.com/bolyra/bolyra/tree/main/integrations/approvals) of this
-repository. That package is not published to npm yet. Its reference example drives `executeApproved`
+repository, published to npm as `@bolyra/approvals`. Its reference example drives `executeApproved`
 from this package.
 
 ## Approvals example

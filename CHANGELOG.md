@@ -22,7 +22,7 @@ entries are headed per package, plus the unpublished hosted-verify Worker:
 - `@bolyra/cli` (npm — `bolyra` CLI: verify, mandate issue, receipt verify)
 - `@bolyra/receipts` (npm — signed, hash-chained decision receipts)
 - `@bolyra/evc-conformance` (npm — External Verifier Contract conformance suite)
-- `@bolyra/approvals` (not published yet — approval boundary checks for agent tool calls)
+- `@bolyra/approvals` (npm — approval boundary checks for agent tool calls)
 - `bolyra` (PyPI — Python SDK)
 - `integrations/hosted-verify` (private — the hosted verify Worker; headed by deploy)
 
@@ -46,9 +46,10 @@ under `contracts/deployments/` and `circuits/build/`.
   no patch release; move to 0.7.1 or a later fixed version. Details are in the repository security
   advisory GHSA-88gj-r3vj-2c9v.
 
-## @bolyra/approvals 0.1.0 (Unreleased)
+## @bolyra/approvals 0.1.0 (2026-12-05)
 
-New package, not published to npm yet. Zero runtime dependencies.
+New package. Zero runtime dependencies. This first version was published to npm manually: it has no
+provenance attestation and no release tag.
 
 ### Added
 
