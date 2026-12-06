@@ -5,7 +5,9 @@
  * that arrives while that is still in flight must wait for all of it, and a
  * failed initialization must not leave the module half-initialized.
  *
- * circomlibjs is wrapped so each test controls when a builder finishes.
+ * circomlibjs is replaced with stand-in primitives so each test controls
+ * when a builder finishes and none of them pays for a real WASM build. What
+ * is under test is the order of initialization, not the cryptography.
  */
 
 type Utils = typeof import('../src/utils');
@@ -32,26 +34,35 @@ interface Harness {
   poseidonBuilt: Promise<void>;
 }
 
-/** Load a fresh copy of utils against a wrapped circomlibjs. */
+/** Stand-ins with the shape utils.ts uses: a field with toObject, a hash, prv2pub. */
+const F = { toObject: (value: bigint) => value };
+const fakePoseidon = Object.assign(
+  (inputs: bigint[]) => inputs.reduce((sum, value) => sum + value, 0n),
+  { F },
+);
+const fakeEddsa = { prv2pub: (key: Buffer) => [BigInt(key.length), 7n] };
+const fakeBabyJub = { Base8: [1n, 1n], mulPointEscalar: () => [1n, 1n] };
+
+/** Load a fresh copy of utils against the stand-in circomlibjs. */
 function load(opts: { eddsa?: () => Promise<void> } = {}): Harness {
-  const real = jest.requireActual('circomlibjs');
   const calls = { poseidon: 0, eddsa: 0, babyJub: 0 };
   const built = gate();
   jest.doMock('circomlibjs', () => ({
     buildPoseidon: async () => {
       calls.poseidon += 1;
-      const poseidon = await real.buildPoseidon();
+      await tick();
       built.open();
-      return poseidon;
+      return fakePoseidon;
     },
     buildEddsa: async () => {
       calls.eddsa += 1;
       if (opts.eddsa) await opts.eddsa();
-      return real.buildEddsa();
+      return fakeEddsa;
     },
     buildBabyjub: async () => {
       calls.babyJub += 1;
-      return real.buildBabyjub();
+      await tick();
+      return fakeBabyJub;
     },
   }));
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -81,10 +92,10 @@ describe('crypto initialization', () => {
     eddsaGate.open();
     const [a, b, c] = await settled;
 
+    expect(a).toEqual({ status: 'fulfilled', value: { x: 32n, y: 7n } });
     expect(b).toEqual(a);
-    expect(a.status).toBe('fulfilled');
-    expect(c.status).toBe('fulfilled');
-  }, 30_000);
+    expect(c).toEqual({ status: 'fulfilled', value: 3n });
+  });
 
   it('concurrent first calls build each primitive once', async () => {
     const { utils, calls } = load();
@@ -95,10 +106,11 @@ describe('crypto initialization', () => {
       utils.poseidon2(1n, 2n),
     ]);
 
+    expect(a).toEqual({ x: 32n, y: 7n });
     expect(b).toEqual(a);
-    expect(typeof c).toBe('bigint');
+    expect(c).toBe(3n);
     expect(calls).toEqual({ poseidon: 1, eddsa: 1, babyJub: 1 });
-  }, 30_000);
+  });
 
   it('a failed initialization rejects, and the next call initializes again', async () => {
     let attempts = 0;
@@ -114,10 +126,10 @@ describe('crypto initialization', () => {
     const key = await utils.derivePublicKey(42n);
     const hash = await utils.poseidon2(1n, 2n);
 
-    expect(typeof key.x).toBe('bigint');
-    expect(typeof hash).toBe('bigint');
+    expect(key).toEqual({ x: 32n, y: 7n });
+    expect(hash).toBe(3n);
     expect(calls.eddsa).toBe(2);
-  }, 30_000);
+  });
 
   it('a failed initialization is reported to every caller waiting on it', async () => {
     const eddsaGate = gate();
@@ -144,5 +156,5 @@ describe('crypto initialization', () => {
     expect(a.status).toBe('rejected');
     expect(b.status).toBe('rejected');
     expect((b as PromiseRejectedResult).reason.message).toBe('eddsa build failed');
-  }, 30_000);
+  });
 });
