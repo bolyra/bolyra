@@ -35,7 +35,20 @@ jobs:
 
       - run: npm ci
       - run: npx tsc --noEmit
-      - run: npm test
+
+      # The real-proof suites (handshake, delegation) generate genuine Groth16
+      # proofs. CI has no Circom toolchain and circuits/build is gitignored,
+      # so pull the prebuilt artifacts from @bolyra/circuits, as the CLI job
+      # does. Without them these suites fail under CI rather than skip.
+      - name: Materialize circuit artifacts from @bolyra/circuits
+        run: |
+          npm install --no-save --no-audit --no-fund @bolyra/circuits@0.1.0
+          NODE_PATH="$PWD/node_modules" node ../integrations/cli/scripts/circuits-build-from-package.js "$RUNNER_TEMP/circuits-build"
+
+      - name: Test
+        env:
+          BOLYRA_CIRCUITS_DIR: ${{ runner.temp }}/circuits-build
+        run: npm test
 
   openclaw-tests:
     name: OpenClaw integration — typecheck & test

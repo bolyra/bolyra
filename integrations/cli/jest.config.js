@@ -2,6 +2,11 @@ module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
   testMatch: ['**/test/**/*.test.ts'],
+  // The first SDK call in a test file compiles the SDK sources (mapped below)
+  // and builds the circomlibjs primitives. With a cold transform cache and
+  // suites running in parallel, that alone has exceeded jest's 5 s default in
+  // CI, in more than one file. Suites that need longer set their own value.
+  testTimeout: 30_000,
   transformIgnorePatterns: [
     '/node_modules/(?!@noble/)',
   ],

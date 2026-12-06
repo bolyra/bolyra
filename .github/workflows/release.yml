@@ -147,14 +147,16 @@ jobs:
           (cd integrations/receipts && npm ci --no-audit --no-fund && npm run build)
           (cd integrations/mpp-payments && npm ci --no-audit --no-fund)
 
-      # The cli real-proof tests need circuit artifacts (no Circom toolchain
-      # on runners) — mirror the main CI materialization.
-      - name: Materialize circuit artifacts (cli only)
-        if: steps.tag.outputs.pkg == 'cli'
-        working-directory: integrations/cli
+      # The cli and sdk real-proof tests need circuit artifacts (no Circom
+      # toolchain on runners) — mirror the main CI materialization. Under CI
+      # the sdk suites fail without them rather than skip. NODE_PATH lets the
+      # shared script resolve @bolyra/circuits from the package being released.
+      - name: Materialize circuit artifacts (cli and sdk)
+        if: steps.tag.outputs.pkg == 'cli' || steps.tag.outputs.pkg == 'sdk'
+        working-directory: ${{ steps.tag.outputs.dir }}
         run: |
           npm install --no-save --no-audit --no-fund @bolyra/circuits@0.1.0
-          node scripts/circuits-build-from-package.js "$RUNNER_TEMP/circuits-build"
+          NODE_PATH="$PWD/node_modules" node "$GITHUB_WORKSPACE/integrations/cli/scripts/circuits-build-from-package.js" "$RUNNER_TEMP/circuits-build"
 
       - name: Test (if test script exists)
         working-directory: ${{ steps.tag.outputs.dir }}

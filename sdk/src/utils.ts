@@ -8,13 +8,32 @@ let _eddsa: any = null;
 let _babyJub: any = null;
 let _F: any = null;
 
-async function ensureCrypto(): Promise<void> {
-  if (_poseidon) return;
-  const circomlibjs = await import('circomlibjs');
-  _poseidon = await circomlibjs.buildPoseidon();
-  _eddsa = await circomlibjs.buildEddsa();
-  _babyJub = await circomlibjs.buildBabyjub();
-  _F = _poseidon.F;
+let _init: Promise<void> | null = null;
+
+/**
+ * Every caller awaits the same initialization. The primitives are assigned
+ * together once all of them are built, so a call that arrives part-way
+ * through cannot observe some of them set and others still null. A failed
+ * initialization clears the shared promise, so the next call starts again.
+ */
+function ensureCrypto(): Promise<void> {
+  if (_init === null) {
+    const attempt: Promise<void> = (async () => {
+      const circomlibjs = await import('circomlibjs');
+      const poseidon = await circomlibjs.buildPoseidon();
+      const eddsa = await circomlibjs.buildEddsa();
+      const babyJub = await circomlibjs.buildBabyjub();
+      _poseidon = poseidon;
+      _eddsa = eddsa;
+      _babyJub = babyJub;
+      _F = poseidon.F;
+    })().catch((err) => {
+      if (_init === attempt) _init = null;
+      throw err;
+    });
+    _init = attempt;
+  }
+  return _init;
 }
 
 /** Poseidon hash with 2 inputs. Returns a bigint. */
