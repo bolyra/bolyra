@@ -53,6 +53,13 @@ async function issueToFile(extraArgs: string[]): Promise<string> {
   } finally {
     cap.restore();
   }
+  // `run` reports a failure on the muted console and through the exit code.
+  // Say so here, or the only symptom is ENOENT on the file it never wrote.
+  if (!fs.existsSync(outFile)) {
+    throw new Error(
+      `mandate issue wrote no output file (exit code ${process.exitCode}):\n${cap.errors.join('\n')}`,
+    );
+  }
   return fs.readFileSync(outFile, 'utf-8').trim();
 }
 
