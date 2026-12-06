@@ -10,6 +10,7 @@ import {
   VerificationError,
 } from '../src/errors';
 import { poseidon3 } from '../src/utils';
+import { CIRCUIT_DIR, describeWithArtifacts } from './circuit-artifacts';
 
 const FUTURE_EXPIRY = BigInt(Math.floor(Date.now() / 1000) + 86400);
 
@@ -111,10 +112,11 @@ describe('verifyDelegation — structural validation', () => {
   });
 });
 
-// Real-proof integration. Skipped in CI (requires circuit artifacts on disk).
-const describeIntegration = process.env.CI ? describe.skip : describe;
+// Real-proof integration. Needs circuit artifacts: skipped locally without
+// them, required under CI (see ./circuit-artifacts).
+const config = { circuitDir: CIRCUIT_DIR };
 
-describeIntegration('Delegation E2E (requires circuit artifacts)', () => {
+describeWithArtifacts('delegation', 'Delegation E2E (requires circuit artifacts)', () => {
   it(
     'generates a valid single-hop delegation proof and verifies it off-chain',
     async () => {
@@ -153,6 +155,7 @@ describeIntegration('Delegation E2E (requires circuit artifacts)', () => {
         previousScopeCommitment,
         sessionNonce,
         currentTimestamp,
+        config,
       });
 
       expect(proof.proof).toBeDefined();
@@ -167,6 +170,7 @@ describeIntegration('Delegation E2E (requires circuit artifacts)', () => {
         previousScopeCommitment,
         sessionNonce,
         currentTimestamp,
+        config,
       );
       expect(verified.newScopeCommitment).toBe(result.newScopeCommitment);
       expect(verified.delegationNullifier).toBe(result.delegationNullifier);
@@ -199,6 +203,7 @@ describeIntegration('Delegation E2E (requires circuit artifacts)', () => {
         delegateeExpiry: FUTURE_EXPIRY - 100n,
         previousScopeCommitment,
         currentTimestamp: BigInt(Math.floor(Date.now() / 1000)),
+        config,
       };
 
       const [{ result: r1 }, { result: r2 }] = await Promise.all([

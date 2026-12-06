@@ -5,11 +5,13 @@ import {
   proveHandshake,
   verifyHandshake,
 } from '../src';
+import { CIRCUIT_DIR, describeWithArtifacts } from './circuit-artifacts';
 
-// Skip in CI — requires circuit artifacts
-const describeIntegration = process.env.CI ? describe.skip : describe;
+// Needs circuit artifacts: skipped locally without them, required under CI
+// (see ./circuit-artifacts).
+const config = { circuitDir: CIRCUIT_DIR };
 
-describeIntegration('Handshake E2E (requires circuit artifacts)', () => {
+describeWithArtifacts('handshake', 'Handshake E2E (requires circuit artifacts)', () => {
   it(
     'should generate and verify a mutual handshake',
     async () => {
@@ -27,6 +29,7 @@ describeIntegration('Handshake E2E (requires circuit artifacts)', () => {
       const { humanProof, agentProof, nonce } = await proveHandshake(
         human,
         agent,
+        { config },
       );
 
       // 3. Verify both proofs exist
@@ -41,7 +44,7 @@ describeIntegration('Handshake E2E (requires circuit artifacts)', () => {
       expect(nonce).toBeGreaterThan(0n);
 
       // 4. Verify locally
-      const result = await verifyHandshake(humanProof, agentProof, nonce);
+      const result = await verifyHandshake(humanProof, agentProof, nonce, config);
 
       expect(result.verified).toBe(true);
       expect(result.humanNullifier).toBeDefined();
@@ -64,8 +67,8 @@ describeIntegration('Handshake E2E (requires circuit artifacts)', () => {
       );
 
       const [result1, result2] = await Promise.all([
-        proveHandshake(human, agent, { scope: 1n, nonce: 100n }),
-        proveHandshake(human, agent, { scope: 2n, nonce: 200n }),
+        proveHandshake(human, agent, { scope: 1n, nonce: 100n, config }),
+        proveHandshake(human, agent, { scope: 2n, nonce: 200n, config }),
       ]);
 
       // Different scopes should produce different human nullifiers

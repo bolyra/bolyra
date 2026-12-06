@@ -64,6 +64,23 @@ provenance attestation and no release tag.
   (a development dependency of this package, for the example only) and a deliberately broken adapter.
   Not included in the npm package.
 
+## @bolyra/sdk (Unreleased)
+
+### Fixed
+
+- Lazy crypto initialization could hand a caller uninitialized primitives. A call that began while
+  another call was still initializing (`derivePublicKey`, the `poseidon*` helpers and everything built
+  on them) threw `TypeError: Cannot read properties of null`. A failure after Poseidon initialization could
+  leave later calls throwing until process restart. All callers now await a single
+  initialization, and a failed one is retried on the next call. The failure was an exception, not a
+  wrong result. Published `0.6.1` and earlier are affected; this fix is not yet in a published version.
+
+### Tests
+
+- The real-proof suites (handshake and delegation) now run in CI against artifacts from
+  `@bolyra/circuits`. They previously skipped whenever `CI` was set. Without artifacts they skip
+  locally and fail under CI.
+
 ## @bolyra/receipts (Unreleased)
 
 ### Added
