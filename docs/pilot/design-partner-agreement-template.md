@@ -1,5 +1,7 @@
 # Design Partner Pilot Agreement — TEMPLATE
 
+> **Separate paid engagement:** This document covers the optional $25,000 integration pilot over 90 days in the partner's environment. It does not govern the free 30-day Hosted Verify design partner preview or the $5,000 two-week acceptance exercise. Preview participation requires no paid engagement.
+
 > **⚠️ ATTORNEY REVIEW REQUIRED BEFORE ANY SIGNATURE.** This is a working
 > template drafted for speed, not legal advice. Have counsel review before
 > sending to any counterparty. Do not represent it as attorney-drafted.

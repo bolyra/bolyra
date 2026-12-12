@@ -37,11 +37,12 @@ VIDEO9="$SCRIPT_DIR/video-how-it-works.html"
 PLAYGROUND="$SCRIPT_DIR/playground.html"
 CONFORMANCE="$SCRIPT_DIR/conformance.html"
 OPERATOR_TRIAL="$SCRIPT_DIR/operator-trial.html"
+DESIGN_PARTNERS="$SCRIPT_DIR/design-partners.html"
 USAGE_BEACON="$SCRIPT_DIR/e"
 EVIDENCE_SAMPLE="$SCRIPT_DIR/evidence-report-sample.html"
 EVIDENCE_SAMPLE_DIR="$SCRIPT_DIR/evidence-report-sample"
 
-for f in "$INDEX" "$PROTOCOL" "$BLOG" "$BLOG1" "$BLOG2" "$BLOG3" "$BLOG4" "$BLOG5" "$BLOG6" "$VIDEO" "$VIDEO2" "$VIDEO3" "$VIDEO4" "$VIDEO5" "$VIDEO6" "$VIDEO7" "$VIDEO8" "$VIDEO9" "$PLAYGROUND" "$CONFORMANCE" "$OPERATOR_TRIAL" "$USAGE_BEACON" "$EVIDENCE_SAMPLE" "$EVIDENCE_SAMPLE_DIR/report.json" "$EVIDENCE_SAMPLE_DIR/bundle/receipts.jsonl" "$EVIDENCE_SAMPLE_DIR/bundle/summary.json" "$EVIDENCE_SAMPLE_DIR/bundle/signer.json" "$EVIDENCE_SAMPLE_DIR/bundle/VERIFY.txt"; do
+for f in "$INDEX" "$PROTOCOL" "$BLOG" "$BLOG1" "$BLOG2" "$BLOG3" "$BLOG4" "$BLOG5" "$BLOG6" "$VIDEO" "$VIDEO2" "$VIDEO3" "$VIDEO4" "$VIDEO5" "$VIDEO6" "$VIDEO7" "$VIDEO8" "$VIDEO9" "$PLAYGROUND" "$CONFORMANCE" "$OPERATOR_TRIAL" "$DESIGN_PARTNERS" "$USAGE_BEACON" "$EVIDENCE_SAMPLE" "$EVIDENCE_SAMPLE_DIR/report.json" "$EVIDENCE_SAMPLE_DIR/bundle/receipts.jsonl" "$EVIDENCE_SAMPLE_DIR/bundle/summary.json" "$EVIDENCE_SAMPLE_DIR/bundle/signer.json" "$EVIDENCE_SAMPLE_DIR/bundle/VERIFY.txt"; do
   if [ ! -f "$f" ]; then
     echo "ERROR: $f not found" >&2
     exit 1
@@ -63,6 +64,14 @@ node -e '
   if (/plausible\.io/.test(html)) { console.error("ERROR: analytics tag in " + process.argv[1]); process.exit(1); }
 ' "$VIDEO9" || exit 1
 echo "OK: video-how-it-works.html is inline, analytics-free and linked from the index"
+
+# Pre-upload gate for the design partner page (2026-12-12): the index CTA must
+# link it, and the page must carry the application form and the preview label.
+grep -qF 'href="/design-partners"' "$INDEX" || { echo "ERROR: index.html does not link /design-partners" >&2; exit 1; }
+grep -qF '<title>Bolyra design partner program</title>' "$DESIGN_PARTNERS" || { echo "ERROR: $DESIGN_PARTNERS is not the design partner page (wrong title)" >&2; exit 1; }
+grep -qF 'id="apply-form"' "$DESIGN_PARTNERS" || { echo "ERROR: $DESIGN_PARTNERS lacks the application form" >&2; exit 1; }
+grep -qF 'Not a production SLA offering' "$DESIGN_PARTNERS" || { echo "ERROR: $DESIGN_PARTNERS lacks the preview label" >&2; exit 1; }
+echo "OK: design-partners.html is linked from the index and carries the form and the preview label"
 
 # Pre-upload gate for the published SIMULATED evidence-report sample (2026-10-18):
 # the index must link it, the committed page + JSON + bundle must match a fresh run
@@ -258,6 +267,14 @@ aws s3 cp "$OPERATOR_TRIAL" "s3://$BUCKET/operator-trial" \
   --content-type "text/html; charset=utf-8" \
   --cache-control "public, max-age=300"
 
+echo "→ uploading design-partners.html to s3://$BUCKET/"
+aws s3 cp "$DESIGN_PARTNERS" "s3://$BUCKET/design-partners.html" \
+  --content-type "text/html; charset=utf-8" \
+  --cache-control "public, max-age=300"
+aws s3 cp "$DESIGN_PARTNERS" "s3://$BUCKET/design-partners" \
+  --content-type "text/html; charset=utf-8" \
+  --cache-control "public, max-age=300"
+
 echo "→ uploading video-replay-check.html to s3://$BUCKET/"
 aws s3 cp "$SCRIPT_DIR/video-replay-check.html" "s3://$BUCKET/video-replay-check.html" \
   --content-type "text/html; charset=utf-8" \
@@ -398,7 +415,7 @@ done
 echo "→ invalidating CloudFront ($DISTRIBUTION_ID)"
 INVALIDATION_ID=$(aws cloudfront create-invalidation \
   --distribution-id "$DISTRIBUTION_ID" \
-  --paths "/index.html" "/" "/video-how-it-works.html" "/video-how-it-works" "/402.html" "/402" "/blog.html" "/blog" "/blog-1.html" "/blog-1" "/blog-2.html" "/blog-2" "/blog-3.html" "/blog-3" "/blog-4.html" "/blog-4" "/blog-5.html" "/blog-5" "/blog-6.html" "/blog-6" "/benchmark.html" "/benchmark" "/agent-spend.html" "/agent-spend" "/conformance.html" "/conformance" "/operator-trial.html" "/operator-trial" "/video-replay-check.html" "/video-replay-check" "/video-cli.html" "/video-cli" "/animations.jsx" "/system.jsx" "/scenes_replaycheck.jsx" "/scenes_cli.jsx" "/video.html" "/video" "/video-receipts.html" "/video-receipts" "/video-delegation.html" "/video-delegation" "/video-handshake.html" "/video-handshake" "/video-devmode.html" "/video-devmode" "/video-offchain.html" "/video-offchain" "/video-frameworks.html" "/video-frameworks" "/video-oauth.html" "/video-oauth" "/playground.html" "/playground" "/school.html" "/school" "/school-animations.jsx" "/school-kit.jsx" "/school-scenes.jsx" "/evidence-report-sample.html" "/evidence-report-sample" "/evidence-report-sample/report.json" "/evidence-report-sample/bundle/receipts.jsonl" "/evidence-report-sample/bundle/summary.json" "/evidence-report-sample/bundle/signer.json" "/evidence-report-sample/bundle/VERIFY.txt" \
+  --paths "/index.html" "/" "/video-how-it-works.html" "/video-how-it-works" "/402.html" "/402" "/blog.html" "/blog" "/blog-1.html" "/blog-1" "/blog-2.html" "/blog-2" "/blog-3.html" "/blog-3" "/blog-4.html" "/blog-4" "/blog-5.html" "/blog-5" "/blog-6.html" "/blog-6" "/benchmark.html" "/benchmark" "/agent-spend.html" "/agent-spend" "/conformance.html" "/conformance" "/operator-trial.html" "/operator-trial" "/design-partners.html" "/design-partners" "/video-replay-check.html" "/video-replay-check" "/video-cli.html" "/video-cli" "/animations.jsx" "/system.jsx" "/scenes_replaycheck.jsx" "/scenes_cli.jsx" "/video.html" "/video" "/video-receipts.html" "/video-receipts" "/video-delegation.html" "/video-delegation" "/video-handshake.html" "/video-handshake" "/video-devmode.html" "/video-devmode" "/video-offchain.html" "/video-offchain" "/video-frameworks.html" "/video-frameworks" "/video-oauth.html" "/video-oauth" "/playground.html" "/playground" "/school.html" "/school" "/school-animations.jsx" "/school-kit.jsx" "/school-scenes.jsx" "/evidence-report-sample.html" "/evidence-report-sample" "/evidence-report-sample/report.json" "/evidence-report-sample/bundle/receipts.jsonl" "/evidence-report-sample/bundle/summary.json" "/evidence-report-sample/bundle/signer.json" "/evidence-report-sample/bundle/VERIFY.txt" \
   --query 'Invalidation.Id' \
   --output text)
 

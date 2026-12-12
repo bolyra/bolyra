@@ -10,8 +10,11 @@ no billing, no self-serve signup, no tenant self-service, no SLA. See
 [Out of scope](#out-of-scope--waits-for-a-real-pilot).
 
 Partner-facing integration doc: [`INTEGRATION.md`](INTEGRATION.md).
-Commercials + success criteria: `docs/pilot/design-partner-brief.md` and
+Free preview terms: https://bolyra.ai/design-partners.
+Optional paid integration pilot terms + success criteria:
+`docs/pilot/design-partner-brief.md` and
 `docs/pilot/design-partner-agreement-template.md`.
+The paid pilot agreement is not required for preview access.
 
 ## Fixed facts (where things live)
 

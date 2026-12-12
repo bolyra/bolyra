@@ -1,8 +1,11 @@
-# bolyra.ai redesign brief (PARKED until 5 commercial asks are made)
+# bolyra.ai redesign brief (PR #244 authorized)
 
-Status 2026-07-19: reviewed by Fable + Codex, both agree. Do NOT implement before the
-5-ask threshold (tracker: .viswa/projects/bolyra-commercial-asks.md). A pretty redesign
-before commercial signal is avoidance.
+Status 2026-12-12: the founder-delegated decision authorizes PR #244,
+centered on the existing Hosted Verify design partner preview.
+For this PR, this supersedes the five-commercial-ask prerequisite and the
+historical payments-first content arc below. It does not assert that five
+asks occurred or authorize a production hosted platform. Further product
+work remains gated by partner demand.
 
 ## Use from the handoff (design-reference.dc.html)
 The VISUAL SYSTEM only:
