@@ -1,5 +1,7 @@
 # Bolyra Design-Partner Pilot — One-Pager
 
+> **Separate paid engagement:** This document covers the optional $25,000 integration pilot over 90 days in the partner's environment. It does not govern the free 30-day Hosted Verify design partner preview or the $5,000 two-week acceptance exercise. Preview participation requires no paid engagement.
+
 **Verified agent actions for your platform: per-call authorization policy, ES256K-signed receipts, tamper-evident audit — target integration in ~2 weeks, validated during a 90-day pilot.**
 
 ## What you get

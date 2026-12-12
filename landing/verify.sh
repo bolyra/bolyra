@@ -352,9 +352,10 @@ else
   fail "vector count drift: page advertises $ADVERTISED_COUNT but @bolyra/evc-conformance@$EVC_ADVERTISED loads $LOADED_COUNT"
 fi
 
-# Copy that promised a hosted/managed platform was removed on 2026-09-10 and
-# must not come back (settled 2026-08-27 ruling: no hosted platform). The four
-# patterns cover all five deleted phrases (two shared "hosted verifier preview").
+# PR #244 decision (2026-12-12): permit the existing Hosted Verify design
+# partner preview, without promising a production hosted platform.
+# This supersedes the blanket 2026-08-27 positioning ban.
+# Retired phrases remain forbidden; all required copy gates remain in force.
 for phrase in "hosted verifier preview" "Hosted <code>POST /v1/verify</code> preview" "managed verifier path" "Managed operations when you need them"; do
   if grep -qF "$phrase" <<< "$LIVE_HTML"; then fail "removed copy reappeared on the live page: '$phrase'"; fi
 done

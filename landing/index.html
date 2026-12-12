@@ -218,6 +218,7 @@
     .terms div + div { border-left: 1px solid var(--line); }
     .terms small { display: block; font-size: 0.82rem; color: var(--ink-3); }
     .terms b { font-size: 1.05rem; }
+    .body p.terms-note { margin: -16px 0 36px; font-size: 0.97rem; }
     .weeks.stack { grid-template-columns: minmax(0, 1fr); border-top: 0; }
     .weeks.stack li, .weeks.stack li + li { padding: 12px 0; border-left: 0; border-top: 1px solid var(--line); }
     .weeks.stack li:first-child { padding-top: 0; border-top: 0; }
@@ -448,7 +449,7 @@
       <p class="ask">Does it actually work?</p>
       <div class="body">
         <h2>Your agents. Your policies. Our verification infrastructure.</h2>
-        <p class="sub">Bolyra Hosted Verify exposes the open External Verifier Contract as an HTTP endpoint with a per-tenant credential registry. Integrate an external verifier into the platform you already run instead of building verification infrastructure yourself.</p>
+        <p class="sub">Bolyra Hosted Verify is a design partner preview of the open External Verifier Contract over HTTP, with a per-tenant credential registry. Classical verification for integration and evaluation only: no production traffic and no SLA.</p>
 
         <div class="cols-3">
           <div class="plain">
@@ -530,7 +531,7 @@
           </div>
           <div>
             <h3>Self-hosted</h3>
-            <p><code>bolyra verify</code> or the gateway inside your own VPC, including zero-knowledge verification. It has no credential registry: revocation is part of Hosted Verify.</p>
+            <p><code>bolyra verify</code> or the gateway inside your own VPC, including zero-knowledge verification. The CLI has no managed credential registry; the gateway supports a static credential map. Hosted Verify provides managed registration and revocation.</p>
           </div>
           <div>
             <h3>Your own verifier</h3>
@@ -832,12 +833,13 @@ npx @bolyra/evc-conformance --verifier "/path/to/your-verifier --flags"</code></
         <p class="sub">We are inviting a small founding group of agent platforms, payment infrastructure providers and enterprise AI builders. Bring one real authorization workflow. We integrate it together and you tell us candidly what is missing.</p>
 
         <div class="terms">
-          <div><small>Initial cohort</small><b>5 companies</b></div>
+          <div><small>Initial cohort</small><b>Up to 5 companies</b></div>
           <div><small>Scope</small><b>1 workflow</b></div>
           <div><small>Length</small><b>30 days</b></div>
           <div><small>Preview access</small><b>Free</b></div>
           <div><small>Support</small><b>Founder-led</b></div>
         </div>
+        <p class="terms-note">Free, founder-led preview: one workflow for 30 days from tenant activation, with staggered starts and no purchase obligation. Optional, separately agreed services: a $5,000 two-week acceptance exercise delivering an evidence report, or a $25,000 integration pilot over 90 days in your environment. Neither includes production hosting.</p>
 
         <div class="cols-2">
           <div>
@@ -848,7 +850,6 @@ npx @bolyra/evc-conformance --verifier "/path/to/your-verifier --flags"</code></
               <li>Hands-on architecture and integration support.</li>
               <li>Early access to new verification capabilities.</li>
               <li>Direct influence over the product roadmap.</li>
-              <li>Preferred commercial terms for future production adoption.</li>
             </ul>
           </div>
           <div>
