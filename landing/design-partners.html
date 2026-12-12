@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bolyra design partner program</title>
+  <meta name="description" content="Bolyra is inviting a small founding group of AI agent platforms, payment infrastructure providers and enterprise AI builders to integrate one real authorization workflow over 30 days. Free preview access, founder-led.">
+  <meta property="og:title" content="Bolyra design partner program">
+  <meta property="og:description" content="Bring one real authorization workflow. Integrate Bolyra with the founder over 30 days and help shape verifiable agent authorization.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://bolyra.ai/design-partners">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230d1b2a'/%3E%3Ctext x='32' y='45' font-family='-apple-system,BlinkMacSystemFont,sans-serif' font-size='40' font-weight='700' text-anchor='middle' fill='%23ffffff'%3Eb%3C/text%3E%3Ccircle cx='50' cy='43' r='4' fill='%234fd6a0'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script defer data-domain="bolyra.ai" src="https://plausible.io/js/script.js"></script>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --paper: #f4f6f4;
+      --surface: #ffffff;
+      --ink: #0d1b2a;
+      --ink-2: #44515f;
+      --ink-3: #66727f;
+      --line: #d5dad6;
+      --line-soft: #e4e8e4;
+      --cobalt: #1d3fe0;
+      --cobalt-dark: #1530b4;
+      --allow: #0a7a52;
+      --deny: #bf2d1d;
+      --hold: #8f5600;
+      --c-bg: #0d1b2a;
+      --c-raise: #142638;
+      --c-line: #26394d;
+      --c-text: #dce6ee;
+      --c-dim: #8ea2b5;
+      --c-allow: #4fd6a0;
+      --c-deny: #ff8a75;
+      --c-hold: #f2b866;
+      --sans: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      /* Aliases kept so copy blocks carried over from the previous page keep rendering. */
+      --text: var(--ink);
+      --text-muted: var(--ink-2);
+      --accent: var(--cobalt);
+      --border: var(--line);
+      --bg-elevated: var(--surface);
+      --bg-code: #eaeeea;
+    }
+
+    html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+    body {
+      font-family: var(--sans);
+      background: var(--paper);
+      color: var(--ink);
+      font-size: 17px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    a { color: var(--cobalt); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+    a:hover { color: var(--cobalt-dark); }
+    :focus-visible { outline: 2px solid var(--cobalt); outline-offset: 3px; border-radius: 3px; }
+    code, pre, kbd { font-family: var(--mono); }
+    code { font-size: 0.86em; background: var(--bg-code); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
+    pre { font-size: 13px; line-height: 1.6; overflow-x: auto; }
+    pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
+    strong { font-weight: 600; }
+
+    .wrap, .container { max-width: 1180px; margin: 0 auto; padding: 0 28px; }
+
+    /* Nav */
+    .nav { position: sticky; top: 0; z-index: 50; background: rgba(244, 246, 244, 0.92); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+    .nav .wrap { display: flex; align-items: center; gap: 28px; min-height: 64px; }
+    .logo { font-size: 1.4rem; font-weight: 700; letter-spacing: -0.04em; color: var(--ink); text-decoration: none; }
+    .logo span { color: var(--allow); }
+    .nav-links { display: flex; gap: 26px; list-style: none; margin-left: auto; }
+    .nav-links a { color: var(--ink-2); font-size: 0.94rem; font-weight: 500; text-decoration: none; }
+    .nav-links a:hover { color: var(--ink); }
+
+    /* Buttons */
+    .btn { display: inline-flex; align-items: center; justify-content: center; padding: 12px 22px; border-radius: 6px; font: 600 0.97rem/1.2 var(--sans); text-decoration: none; border: 1px solid transparent; cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+    .btn-primary { background: var(--cobalt); color: #fff; }
+    .btn-primary:hover { background: var(--cobalt-dark); color: #fff; }
+    .btn-secondary { background: transparent; color: var(--ink); border-color: #747e77; }
+    .btn-secondary:hover { border-color: var(--ink); color: var(--ink); }
+    .btn-small { padding: 9px 16px; font-size: 0.9rem; }
+    .cta-group { display: flex; gap: 12px; flex-wrap: wrap; }
+
+    /* Hero */
+    .hero { padding: 72px 0 64px; }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); gap: 56px; align-items: start; }
+    .status-line { display: inline-flex; align-items: center; gap: 9px; font-size: 0.92rem; font-weight: 500; color: var(--ink-2); margin-bottom: 26px; }
+    .status-line i { width: 8px; height: 8px; border-radius: 50%; background: var(--allow); box-shadow: 0 0 0 4px rgba(10, 122, 82, 0.16); }
+    h1 { font-size: clamp(2.6rem, 5.3vw, 4.3rem); font-weight: 600; letter-spacing: -0.04em; line-height: 1.02; margin-bottom: 26px; }
+    .lede { font-size: 1.2rem; line-height: 1.55; color: var(--ink-2); max-width: 33em; margin-bottom: 32px; }
+    .hero-note { margin-top: 22px; font-size: 0.93rem; color: var(--ink-3); max-width: 36em; }
+
+    /* Console (the interactive simulation) */
+    .console { background: var(--c-bg); color: var(--c-text); border-radius: 10px; overflow: hidden; box-shadow: 0 30px 60px -30px rgba(13, 27, 42, 0.55); font-size: 14px; }
+    .console-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--c-line); }
+    .console-head b { font: 600 13px var(--mono); letter-spacing: 0.02em; }
+    .console-head span { font-size: 12.5px; color: var(--c-dim); }
+    .console-body { padding: 18px; display: grid; gap: 16px; }
+    .cred { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; background: var(--c-raise); border: 1px solid var(--c-line); border-radius: 8px; padding: 14px 16px; }
+    .cred small { display: block; color: var(--c-dim); font-size: 12.5px; }
+    .cred code { background: none; padding: 0; color: var(--c-text); font-size: 13px; }
+    .cred .state-col { text-align: right; }
+    .chip { display: inline-block; font: 600 12px/1 var(--mono); padding: 5px 8px; border-radius: 4px; border: 1px solid currentColor; letter-spacing: 0.03em; white-space: nowrap; }
+    .chip.allow, .chip.active { color: var(--c-allow); }
+    .chip.deny, .chip.revoked { color: var(--c-deny); }
+    .chip.absent, .chip.info { color: var(--c-hold); }
+    .console-actions { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 8px; }
+    .console-actions button { font: 600 13.5px/1.2 var(--sans); padding: 11px 8px; border-radius: 6px; border: 1px solid var(--c-line); background: transparent; color: var(--c-text); cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+    .console-actions button:hover { border-color: var(--c-dim); }
+    .console-actions button.next { background: #fff; border-color: #fff; color: var(--c-bg); }
+    .console-actions button.ghost { color: var(--c-dim); padding-inline: 14px; }
+    .console :focus-visible { outline-color: #fff; }
+    .log { list-style: none; border: 1px solid var(--c-line); border-radius: 8px; min-height: 142px; max-height: 232px; overflow-y: auto; }
+    .log li { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; padding: 9px 12px; font: 13px var(--mono); border-bottom: 1px solid var(--c-line); }
+    .log li:last-child { border-bottom: 0; }
+    .log li.fresh { animation: flash 0.9s ease-out; }
+    .log .n { color: var(--c-dim); }
+    .log .empty { display: block; color: var(--c-dim); font-family: var(--sans); font-size: 13.5px; }
+    @keyframes flash { from { background: rgba(255, 255, 255, 0.12); } to { background: transparent; } }
+    .resp { background: #081320; border: 1px solid var(--c-line); border-radius: 8px; padding: 12px 14px; font-size: 12.5px; line-height: 1.55; color: #c5d3df; min-height: 150px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .console-foot { padding: 12px 18px; border-top: 1px solid var(--c-line); font-size: 12.5px; color: var(--c-dim); }
+    .console-foot a { color: var(--c-text); }
+
+    /* Evidence row under the hero */
+    .ledger { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface); }
+    .ledger ul { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); }
+    .ledger li { padding: 22px 24px 22px 0; font-size: 0.93rem; color: var(--ink-2); line-height: 1.45; }
+    .ledger li + li { padding-left: 24px; border-left: 1px solid var(--line); }
+    .ledger b { display: block; font-size: 1.05rem; color: var(--ink); font-weight: 600; margin-bottom: 2px; }
+    .ledger a { color: inherit; }
+
+    /* Sections: the visitor's question sits in the margin, the answer beside it */
+    .sec { padding: 92px 0; border-top: 1px solid var(--line); }
+    .sec.tint { background: var(--surface); }
+    .sec-grid { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 56px; }
+    .ask { position: sticky; top: 96px; align-self: start; font-size: 0.97rem; font-weight: 500; color: var(--ink-3); line-height: 1.4; padding-top: 10px; border-top: 2px solid var(--ink); }
+    h2 { font-size: clamp(1.75rem, 3.1vw, 2.5rem); font-weight: 600; letter-spacing: -0.03em; line-height: 1.12; margin-bottom: 18px; max-width: 22em; }
+    h3 { font-size: 1.12rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; margin-bottom: 8px; }
+    .sub { font-size: 1.08rem; color: var(--ink-2); max-width: 40em; margin-bottom: 36px; }
+    .body p { color: var(--ink-2); max-width: 44em; }
+    .body p + p { margin-top: 14px; }
+    .gap-top { margin-top: 44px; }
+
+    .cols-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+    .cols-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+    .cols-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 24px; }
+    .tint .panel { background: var(--paper); }
+    .panel p { color: var(--ink-2); font-size: 0.97rem; }
+    .panel p + p { margin-top: 10px; }
+    .panel pre { background: var(--bg-code); border-radius: 6px; padding: 12px 14px; margin: 12px 0; font-size: 12px; }
+    .plain { border-top: 1px solid var(--ink); padding-top: 16px; }
+    .plain p { color: var(--ink-2); font-size: 0.98rem; }
+    .tag { display: inline-block; font-size: 0.82rem; font-weight: 600; color: var(--ink-3); margin-bottom: 10px; }
+
+    /* Before / after rows */
+    .rows { display: grid; gap: 8px; margin: 14px 0 16px; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font: 13.5px var(--mono); background: var(--bg-code); border-radius: 6px; padding: 10px 12px; }
+    .verdict { font: 600 12px/1 var(--mono); padding: 5px 8px; border-radius: 4px; border: 1px solid currentColor; white-space: nowrap; }
+    .verdict.sent { color: var(--hold); }
+    .verdict.allow { color: var(--allow); }
+    .verdict.deny { color: var(--deny); }
+
+    /* Terminal */
+    .term { background: var(--c-bg); color: var(--c-text); border-radius: 8px; padding: 18px 20px; font: 13.5px/1.75 var(--mono); overflow-x: auto; white-space: pre; }
+    .term .p { color: var(--c-allow); user-select: none; }
+    .term .c { color: var(--c-dim); }
+
+    /* Tables */
+    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    th { text-align: left; font-weight: 600; font-size: 0.86rem; color: var(--ink-3); padding: 10px 14px 10px 0; border-bottom: 1px solid var(--ink); vertical-align: bottom; }
+    td { padding: 12px 14px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink-2); }
+    td:first-child { color: var(--ink); }
+    .table-scroll { overflow-x: auto; }
+    .api td:first-child { white-space: nowrap; font-size: 0.9rem; }
+    .api code { background: none; padding: 0; font-weight: 500; }
+    .limits-table { margin-top: 16px; font-size: 0.9rem; }
+    .limits-table td:first-child { width: 30%; }
+    .limits-table small { display: block; color: var(--ink-3); font-size: 0.82rem; margin-top: 4px; line-height: 1.45; }
+    .comparison-table td:last-child { color: var(--ink); font-weight: 500; }
+
+    /* Architecture diagram */
+    .flow { display: grid; grid-template-columns: 1fr auto 1.25fr auto 1.25fr; align-items: stretch; gap: 0; }
+    .node { background: var(--surface); border: 1px solid var(--ink); border-radius: 8px; padding: 18px; }
+    .tint .node { background: var(--paper); }
+    .node b { display: block; font-size: 1.02rem; margin-bottom: 4px; }
+    .node p { font-size: 0.9rem; color: var(--ink-2); line-height: 1.45; max-width: none; }
+    .node.dark { background: var(--c-bg); border-color: var(--c-bg); color: #fff; }
+    .node.dark p { color: var(--c-dim); }
+    .wire { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0 12px; min-width: 124px; font: 12px/1.4 var(--mono); color: var(--ink-3); text-align: center; gap: 4px; }
+    .wire::before, .wire::after { content: ""; display: block; width: 100%; height: 1px; background: var(--ink); }
+    .wire span { padding: 3px 0; }
+    .choices { margin-top: 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .choices div { padding: 18px 20px; background: var(--surface); }
+    .tint .choices div { background: var(--paper); }
+    .choices div + div { border-left: 1px solid var(--line); }
+    .choices p { font-size: 0.92rem; color: var(--ink-2); max-width: none; }
+
+    /* Lists */
+    .ticks { list-style: none; display: grid; gap: 10px; }
+    .ticks li { position: relative; padding-left: 26px; color: var(--ink-2); max-width: 42em; }
+    .ticks li::before { content: ""; position: absolute; left: 2px; top: 0.5em; width: 11px; height: 6px; border-left: 2px solid var(--allow); border-bottom: 2px solid var(--allow); transform: rotate(-45deg); }
+    .ticks.no li::before { width: 10px; height: 0; border-left: 0; border-bottom: 2px solid var(--deny); transform: none; top: 0.75em; }
+    .weeks { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--ink); }
+    .weeks li { padding: 16px 20px 0 0; }
+    .weeks li + li { padding-left: 20px; border-left: 1px solid var(--line); }
+    .weeks b { display: block; font: 600 0.84rem var(--mono); color: var(--ink-3); margin-bottom: 6px; }
+    .weeks p { font-size: 0.96rem; color: var(--ink); max-width: none; }
+    .terms { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 8px; background: var(--surface); margin-bottom: 36px; }
+    .terms div { padding: 16px 18px; }
+    .terms div + div { border-left: 1px solid var(--line); }
+    .terms small { display: block; font-size: 0.82rem; color: var(--ink-3); }
+    .terms b { font-size: 1.05rem; }
+    .weeks.stack { grid-template-columns: minmax(0, 1fr); border-top: 0; }
+    .weeks.stack li, .weeks.stack li + li { padding: 12px 0; border-left: 0; border-top: 1px solid var(--line); }
+    .weeks.stack li:first-child { padding-top: 0; border-top: 0; }
+    .apply-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 40px; }
+
+    /* Carried-over package / standards blocks */
+    .package-rows { border-top: 1px solid var(--ink); }
+    .package-row { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 24px; padding: 20px 0; border-bottom: 1px solid var(--line); font-size: 0.93rem; line-height: 1.6; }
+    .badge { display: inline-block; font: 600 0.72rem var(--mono); color: var(--ink-2); border: 1px solid var(--line); padding: 1px 6px; border-radius: 4px; margin-left: 6px; vertical-align: middle; }
+    .standards-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+    .standard-card { border-top: 1px solid var(--ink); padding-top: 16px; }
+    .standard-card p { color: var(--ink-2); font-size: 0.93rem; max-width: none; }
+    .std-badge { display: inline-block; font-size: 0.82rem; font-weight: 600; color: var(--ink-3); margin-bottom: 8px; }
+    details { border-top: 1px solid var(--line); }
+    details:last-of-type { border-bottom: 1px solid var(--line); }
+    summary { cursor: pointer; padding: 18px 0; font-weight: 600; font-size: 1.05rem; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; font: 400 1.4rem/1 var(--mono); color: var(--ink-3); }
+    details[open] summary::after { content: "\2212"; }
+    details > .inner { padding: 4px 0 32px; }
+    .evc-long p { color: var(--ink-2); font-size: 0.95rem; max-width: none; }
+    .evc-long pre { background: var(--bg-code); border-radius: 6px; padding: 12px 14px; }
+    .linklist { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; border-top: 1px solid var(--ink); }
+    .linklist li { padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 0.95rem; color: var(--ink-2); }
+    .linklist a { font-weight: 600; }
+
+    /* Form */
+    .form { display: grid; gap: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 28px; }
+    .tint .form { background: var(--paper); }
+    .form .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .form label, .form legend { display: block; font-size: 0.92rem; font-weight: 600; margin-bottom: 6px; }
+    .form input[type="text"], .form input[type="email"], .form input[type="url"], .form textarea { width: 100%; font: 400 1rem var(--sans); color: var(--ink); background: #fff; border: 1px solid #747e77; border-radius: 6px; padding: 11px 12px; }
+    .form textarea { min-height: 112px; resize: vertical; }
+    .form input:focus-visible, .form textarea:focus-visible { outline-offset: 0; border-color: var(--cobalt); }
+    .form fieldset { border: 0; }
+    .picks { display: flex; flex-wrap: wrap; gap: 8px; }
+    .picks label { margin: 0; font-weight: 500; cursor: pointer; }
+    .picks input { position: absolute; opacity: 0; pointer-events: none; }
+    .picks span { display: inline-block; padding: 8px 14px; border: 1px solid #747e77; border-radius: 999px; font-size: 0.92rem; background: #fff; }
+    .picks input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .picks input:focus-visible + span { outline: 2px solid var(--cobalt); outline-offset: 2px; }
+    .form-note { font-size: 0.88rem; color: var(--ink-3); }
+    .form-status { font-size: 0.93rem; color: var(--allow); font-weight: 500; min-height: 1.4em; }
+    .aside { border-left: 2px solid var(--ink); padding-left: 20px; align-self: start; }
+    .aside p { color: var(--ink-2); font-size: 0.98rem; }
+    .aside p + p { margin-top: 12px; }
+
+    /* Footer */
+    footer { border-top: 1px solid var(--line); padding: 56px 0 40px; background: var(--surface); font-size: 0.92rem; }
+    .footer-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
+    .footer-col h4 { font-size: 0.86rem; font-weight: 600; color: var(--ink-3); margin-bottom: 12px; }
+    .footer-col ul { list-style: none; }
+    .footer-col li { margin-bottom: 8px; }
+    .footer-col a { color: var(--ink-2); text-decoration: none; }
+    .footer-col a:hover { color: var(--ink); text-decoration: underline; }
+    .footer-bottom { margin-top: 40px; padding-top: 22px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; color: var(--ink-3); font-size: 0.85rem; }
+
+    @media (max-width: 1020px) {
+      .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+      .sec-grid { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+      .ask { position: static; display: inline-block; align-self: auto; justify-self: start; }
+      .cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .flow { grid-template-columns: minmax(0, 1fr); }
+      .wire { flex-direction: row; min-width: 0; padding: 10px 0; }
+      .wire::before, .wire::after { width: 1px; height: 28px; }
+      .wire span { padding: 0 6px; }
+      .terms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .terms div, .terms div + div { border-left: 0; border-bottom: 1px solid var(--line); }
+      .apply-grid { gap: 28px; }
+    }
+    @media (max-width: 760px) {
+      body { font-size: 16px; }
+      .wrap, .container { padding: 0 20px; }
+      .nav .wrap { flex-wrap: wrap; gap: 0 16px; padding-top: 10px; }
+      .nav .btn { margin-left: auto; }
+      .nav-links { order: 3; width: 100%; margin: 0; gap: 20px; overflow-x: auto; padding: 10px 0 12px; }
+      .hero { padding: 44px 0 48px; }
+      .sec { padding: 60px 0; }
+      .cols-2, .cols-3, .cols-4, .apply-grid, .standards-grid, .choices, .linklist, .form .pair, .footer-links { grid-template-columns: minmax(0, 1fr); }
+      .choices div + div { border-left: 0; border-top: 1px solid var(--line); }
+      .ledger ul { grid-template-columns: repeat(2, 1fr); }
+      .ledger li, .ledger li + li { padding: 16px 12px 16px 0; border-left: 0; }
+      .terms { grid-template-columns: minmax(0, 1fr); }
+      .log li { grid-template-columns: 22px minmax(0, 1fr) auto; font-size: 12px; }
+      .log li span:nth-child(2) { overflow-wrap: anywhere; }
+      .weeks { grid-template-columns: minmax(0, 1fr); }
+      .weeks li + li { padding-left: 0; border-left: 0; }
+      .package-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+      .console-actions { grid-template-columns: 1fr 1fr; }
+      .footer-links { gap: 24px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .log li.fresh { animation: none; }
+      .btn, .console-actions button { transition: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="nav">
+    <div class="wrap">
+      <a class="logo" href="/" aria-label="Bolyra home">bolyra<span>.</span></a>
+      <ul class="nav-links">
+        <li><a href="/#product">Product</a></li>
+        <li><a href="/#solutions">Solutions</a></li>
+        <li><a href="/#developers">Developers</a></li>
+        <li><a href="/#evc">EVC</a></li>
+        <li><a href="/#trust">Trust</a></li>
+      </ul>
+      <a class="btn btn-primary btn-small" href="#apply">Apply</a>
+    </div>
+  </header>
+
+  <main>
+
+  <section class="hero">
+    <div class="wrap" style="max-width: 900px;">
+      <p class="status-line"><i aria-hidden="true"></i>Founding design partner program</p>
+      <h1>Help define how AI agents get authorized.</h1>
+      <p class="lede" style="max-width: 38em;">Bolyra is inviting a small group of AI agent platforms, payment infrastructure providers and enterprise AI builders to join its founding design partner program. Start with one workflow. Help shape an infrastructure layer for the agentic economy.</p>
+      <div class="cta-group">
+        <a class="btn btn-primary" href="#apply">Apply to become a founding design partner</a>
+        <a class="btn btn-secondary" href="/">See how Bolyra works</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec tint">
+    <div class="wrap sec-grid">
+      <p class="ask">What is being built?</p>
+      <div class="body">
+        <h2>External verification infrastructure for agent platforms.</h2>
+        <p class="sub">It lets a platform verify delegated agent authority, manage credential revocation and retain cryptographically signed authorization evidence, without building that infrastructure in-house.</p>
+        <div class="terms">
+          <div><small>Initial cohort</small><b>5 companies</b></div>
+          <div><small>Scope</small><b>1 workflow</b></div>
+          <div><small>Length</small><b>30 days</b></div>
+          <div><small>Preview access</small><b>Free</b></div>
+          <div><small>Support</small><b>Founder-led</b></div>
+        </div>
+        <ol class="weeks">
+          <li><b>Week 1</b><p>Architecture discovery and workflow selection.</p></li>
+          <li><b>Week 2</b><p>Dedicated tenant and integration.</p></li>
+          <li><b>Week 3</b><p>Authorization, revocation and failure-path testing.</p></li>
+          <li><b>Week 4</b><p>Results, feedback and commercial next steps.</p></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="wrap sec-grid">
+      <p class="ask">What do I get, and what is asked of me?</p>
+      <div class="body">
+        <h2>One real workflow, integrated together.</h2>
+        <div class="cols-3" style="margin-top: 28px;">
+          <div>
+            <h3>What you receive</h3>
+            <ul class="ticks">
+              <li>A dedicated Hosted Verify preview tenant.</li>
+              <li>Direct access to the founder.</li>
+              <li>Hands-on architecture and integration support.</li>
+              <li>Early access to new verification capabilities.</li>
+              <li>Direct influence over the product roadmap.</li>
+              <li>Preferred commercial terms for future production adoption.</li>
+            </ul>
+          </div>
+          <div class="plain">
+            <h3>Who we are looking for</h3>
+            <p>Teams building autonomous agents that interact with payments, sensitive APIs, enterprise systems or external tools, and that already have a working agent platform.</p>
+          </div>
+          <div class="plain">
+            <h3>What we ask from you</h3>
+            <p>Bring one real authorization workflow. Work with us to integrate Bolyra, evaluate the results and give candid product feedback.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec tint">
+    <div class="wrap sec-grid">
+      <p class="ask">What exactly is the preview?</p>
+      <div class="body">
+        <h2>A preview, described without rounding up.</h2>
+        <p class="sub">Your tenant runs on Bolyra Hosted Verify: the open External Verifier Contract over HTTP, with a credential registry you control through an admin token. It is for integration and evaluation, not production traffic.</p>
+        <div class="cols-2">
+          <ul class="ticks">
+            <li>Operator-signed authority checked before each action, with a fail-closed allow or deny verdict.</li>
+            <li>Register and revoke credentials. After revocation the next presentation is denied.</li>
+            <li>Signed receipts for allow and deny decisions, verifiable offline, on tenants set up with receipt signing.</li>
+            <li>The same contract runs self-hosted, so nothing you build is tied to this endpoint.</li>
+          </ul>
+          <ul class="ticks no">
+            <li>No SLA, uptime guarantee or billing. The deployment may be reset, which clears the registry.</li>
+            <li>Classical checks only. Zero-knowledge verification, sound scope and single-use enforcement need the self-hosted <code>bolyra verify</code> CLI.</li>
+            <li>No replay state of its own. Your host reserves each returned nonce before it acts.</li>
+            <li>No dashboard or self-service tenant setup. Tenants are provisioned by hand.</li>
+          </ul>
+        </div>
+        <p style="margin-top: 24px;">The full capability disclosure is in the <a href="https://github.com/bolyra/bolyra/tree/main/integrations/hosted-verify">Hosted Verify README</a>. Teams that need a formal, paid evaluation with a written evidence report can ask about the <a href="/#acceptance-exercise">acceptance exercise</a> instead.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="apply">
+    <div class="wrap sec-grid">
+      <p class="ask">How do I apply?</p>
+      <div class="body">
+        <h2>Apply in five fields, or just ask for 20 minutes.</h2>
+        <div class="apply-grid">
+          <form class="form" id="apply-form" action="mailto:hello@bolyra.ai?subject=design%20partner%20application" method="post" enctype="text/plain">
+            <div class="pair">
+              <div><label for="f-name">Full name</label><input id="f-name" name="name" type="text" autocomplete="name" required></div>
+              <div><label for="f-email">Work email</label><input id="f-email" name="email" type="email" autocomplete="email" required></div>
+            </div>
+            <div><label for="f-site">Company website</label><input id="f-site" name="company" type="text" inputmode="url" autocomplete="url" placeholder="example.com" required></div>
+            <fieldset>
+              <legend>What are you building?</legend>
+              <div class="picks">
+                <label><input type="radio" name="building" value="AI agent platform" checked><span>AI agent platform</span></label>
+                <label><input type="radio" name="building" value="Agentic payments"><span>Agentic payments</span></label>
+                <label><input type="radio" name="building" value="MCP infrastructure"><span>MCP infrastructure</span></label>
+                <label><input type="radio" name="building" value="Enterprise AI"><span>Enterprise AI</span></label>
+                <label><input type="radio" name="building" value="Other"><span>Other</span></label>
+              </div>
+            </fieldset>
+            <div><label for="f-challenge">What authorization challenge are you facing?</label><textarea id="f-challenge" name="challenge" placeholder="For example: when an agent-originated paid action arrives, what lets you accept or reject it before execution, and what do you keep if it is disputed?"></textarea></div>
+            <div>
+              <button class="btn btn-primary" type="submit">Draft my application email</button>
+              <p class="form-note" style="margin-top: 10px;">This opens an email to hello@bolyra.ai in your mail app with your answers filled in. Nothing is sent until you press send, and nothing is stored on this site.</p>
+              <p class="form-status" id="apply-status" role="status"></p>
+            </div>
+          </form>
+          <div class="aside">
+            <h3>Prefer a conversation?</h3>
+            <p>If you run agents that act for customers, or a platform that lets them, ask for 20 minutes with the founder. Not a pitch: a short demo of register, allow, revoke and deny, then how you handle it today.</p>
+            <p><a href="mailto:hello@bolyra.ai?subject=20-minute%20founder%20call">Email hello@bolyra.ai for a founder call</a></p>
+            <p>Built an implementation of the contract? <a href="/conformance">Submit it to the conformance page</a>.</p>
+            <p style="font-size: 0.88rem; color: var(--ink-3);">Design partner preview. Not a production SLA offering.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  </main>
+
+  <footer>
+    <div class="container">
+              <div class="footer-links">
+          <div class="footer-col">
+            <h4>Resources</h4>
+            <ul>
+              <li><a href="https://github.com/bolyra/bolyra">GitHub</a></li>
+              <li><a href="https://github.com/bolyra/bolyra/blob/main/CHANGELOG.md">Changelog</a></li>
+              <li><a href="https://github.com/bolyra/bolyra/tree/main/spec">IETF Draft</a></li>
+              <li><a href="https://github.com/bolyra/bolyra/tree/main/sdk">SDK Documentation</a></li>
+              <li><a href="/blog">Blog</a></li>
+              <li><a href="/school">School</a></li>
+              <li><a href="/playground">Playground</a></li>
+              <li><a href="/conformance">Conformance</a></li>
+              <li><a href="/operator-trial">Simulated boundary demo</a></li>
+              <li><a href="https://app.bolyra.ai">Wallet</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h4>Packages</h4>
+            <ul>
+              <li><a href="https://www.npmjs.com/package/@bolyra/gateway">npm: @bolyra/gateway</a></li>
+              <li><a href="https://www.npmjs.com/package/@bolyra/sdk">npm: @bolyra/sdk</a></li>
+              <li><a href="https://pypi.org/project/bolyra/">PyPI: bolyra</a></li>
+              <li><a href="https://pypi.org/project/bolyra-langchain/">PyPI: bolyra-langchain</a></li>
+              <li><a href="https://pypi.org/project/bolyra-crewai/">PyPI: bolyra-crewai</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h4>Legal</h4>
+            <ul>
+              <li><a href="#">US Provisional #64/043,898</a></li>
+              <li><a href="https://github.com/bolyra/bolyra/blob/main/LICENSE">License (Apache-2.0 + RF grant)</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h4>Connect</h4>
+            <ul>
+              <li><a href="https://github.com/saneGuy">@saneGuy</a></li>
+              <li><a href="mailto:hello@bolyra.ai">hello@bolyra.ai</a></li>
+              <li><a href="/design-partners">Design partner program</a></li>
+            </ul>
+          </div>
+        </div>
+      <div class="footer-bottom">
+        <p>Built by Viswa Kondoju / ZKProva Inc. &copy; 2026 Bolyra. All rights reserved.</p>
+        <p>US Provisional Patent Application #64/043,898 &middot; 24 claims filed</p>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    /* Application form: composes an email in the visitor's own mail app.
+       There is no backend, so nothing is submitted to or stored by this site. */
+    (function () {
+      var form = document.getElementById('apply-form');
+      if (!form) return;
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var d = new FormData(form);
+        var body = [
+          'Name: ' + (d.get('name') || ''),
+          'Work email: ' + (d.get('email') || ''),
+          'Company website: ' + (d.get('company') || ''),
+          'Building: ' + (d.get('building') || ''),
+          '',
+          'Authorization challenge:',
+          (d.get('challenge') || '')
+        ].join('\n');
+        var status = document.getElementById('apply-status');
+        if (status) status.textContent = 'Your mail app should now show the draft. If nothing opened, email hello@bolyra.ai directly.';
+        if (typeof window.plausible === 'function') window.plausible('Design partner application drafted');
+        window.location.href = 'mailto:hello@bolyra.ai?subject=' + encodeURIComponent('Design partner application: ' + (d.get('company') || '')) + '&body=' + encodeURIComponent(body);
+      });
+    })();
+  </script>
+</body>
+</html>

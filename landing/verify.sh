@@ -358,10 +358,22 @@ fi
 for phrase in "hosted verifier preview" "Hosted <code>POST /v1/verify</code> preview" "managed verifier path" "Managed operations when you need them"; do
   if grep -qF "$phrase" <<< "$LIVE_HTML"; then fail "removed copy reappeared on the live page: '$phrase'"; fi
 done
-pass "no hosted-verifier / managed-platform copy on the live page"
+pass "none of the retired hosted-platform phrases are on the live page"
 grep -qF "11 domain-agnostic wire-envelope vectors" <<< "$LIVE_HTML" || fail "root page lacks '11 domain-agnostic wire-envelope vectors'"
 grep -qF 'href="/conformance"' <<< "$LIVE_HTML" || fail "root page does not link /conformance"
 pass "root page advertises 11 envelope vectors and links /conformance"
+
+# Design partner page (2026-12-12): the root must link it and both URL forms
+# must serve the page with its application form and its preview label.
+grep -qF 'href="/design-partners"' <<< "$LIVE_HTML" || fail "root page does not link /design-partners"
+for u in "https://bolyra.ai/design-partners" "https://bolyra.ai/design-partners.html"; do
+  resp=$(curl -s -w $'\n%{http_code}' "$u?vguard=$(date +%s)") || fail "fetch failed: $u"
+  [ "${resp##*$'\n'}" = "200" ] || fail "$u returned ${resp##*$'\n'}"
+  grep -qF '<title>Bolyra design partner program</title>' <<< "$resp" || fail "$u is not the design partner page (wrong title)"
+  grep -qF 'id="apply-form"' <<< "$resp" || fail "$u lacks the application form"
+  grep -qF 'Not a production SLA offering' <<< "$resp" || fail "$u lacks the preview label"
+done
+pass "/design-partners and /design-partners.html serve the application form and the preview label"
 
 # "How Bolyra works" walkthrough (2026-10-03): the root must link it and both URL
 # forms must serve the inline page (title + stage persist key), with HTTP 200.
