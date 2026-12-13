@@ -1,7 +1,7 @@
 {
   "name": "bolyra",
   "version": "0.3.0",
-  "description": "Unified ZKP identity protocol for humans and AI agents",
+  "description": "Verified agent actions: authorization policy, signed receipts, and tamper-evident audit for AI agent tool calls",
   "private": true,
   "scripts": {
     "test:circuits:fast": "cd circuits && npx mocha --recursive test/**/*.test.js --timeout 60000",
