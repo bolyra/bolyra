@@ -60,7 +60,8 @@ await server.connect(new StdioServerTransport());
 Client side:
 
 ```ts
-import { createDevIdentities, attachBolyraProof } from '@bolyra/sdk';
+import { createDevIdentities } from '@bolyra/sdk';
+import { attachBolyraProof } from '@bolyra/mcp';
 
 const { human, agent } = await createDevIdentities();
 const auth = await attachBolyraProof(human, agent, { devMode: true });
@@ -146,7 +147,7 @@ checkToolPolicy(
 
 Check a `BolyraAuthContext` against a tool's required bitmask.
 
-### Dev identities (re-exported from SDK)
+### Dev identities (from @bolyra/sdk)
 
 ```ts
 createDevIdentities(options?: DevIdentityOptions): Promise<DevIdentities>

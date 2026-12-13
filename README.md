@@ -67,6 +67,10 @@ npx @bolyra/evc-conformance --host "/path/to/your-host --flags"
 See [`spec/IMPLEMENTER.md`](spec/IMPLEMENTER.md) for the full pass path — the
 Host-Under-Test contract, failure classes, troubleshooting, and a CI snippet.
 
+## Using Bolyra?
+
+I'd love to hear what you're gating with Bolyra, what's working, and what could be better. [Open an issue](https://github.com/bolyra/bolyra/issues/new) or email [hello@bolyra.ai](mailto:hello@bolyra.ai). I'm the maintainer and I read every message.
+
 ## Contributing
 
 This project requires a Developer Certificate of Origin (DCO) sign-off on every commit. Use `git commit -s`. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for details.
