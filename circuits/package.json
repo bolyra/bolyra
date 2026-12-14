@@ -8,11 +8,11 @@
     "compile": "node scripts/compile.js"
   },
   "dependencies": {
-    "@semaphore-protocol/circuits": "^4.14.0",
-    "@semaphore-protocol/core": "^4.14.0",
+    "@semaphore-protocol/circuits": "^4.14.5",
+    "@semaphore-protocol/core": "^4.14.5",
     "circomlib": "^2.0.5",
     "circomlibjs": "^0.1.7",
-    "snarkjs": "^0.7.4"
+    "snarkjs": "^0.8.0"
   },
   "devDependencies": {
     "ajv": "^8.20.0",
