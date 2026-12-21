@@ -3,7 +3,8 @@
 
 import { spawn, ChildProcess } from 'child_process';
 import * as path from 'path';
-import * as fs from 'fs';
+
+import { EXPECTATIONS, checkScenario, type ScenarioResult } from './checks';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -13,7 +14,9 @@ const MOCK_PORT = 3100;
 const GATEWAY_PORT = 4100;
 const GATEWAY_URL = `http://localhost:${GATEWAY_PORT}`;
 
-const GATEWAY_BIN = path.resolve(__dirname, '../../../integrations/gateway/dist/cli.js');
+// The published @bolyra/gateway CLI, installed by `npm install` in this directory.
+// Its CLI sits beside the package entry point (dist/index.js → dist/cli.js).
+const GATEWAY_BIN = path.resolve(path.dirname(require.resolve('@bolyra/gateway')), 'cli.js');
 const CONFIG_PATH = path.resolve(__dirname, '../gateway.yaml');
 const MOCK_SERVER_PATH = path.resolve(__dirname, 'mock-robinhood-mcp.ts');
 
@@ -59,11 +62,6 @@ function makeDevBundle(permissionBitmask: number, commitmentSeed: number): strin
 // JSON-RPC helper
 // ---------------------------------------------------------------------------
 
-interface ScenarioResult {
-  status: number;
-  body: unknown;
-}
-
 async function callGateway(
   toolName: string,
   toolArgs: Record<string, unknown>,
@@ -96,7 +94,11 @@ async function callGateway(
 const children: ChildProcess[] = [];
 
 function startMockServer(): ChildProcess {
-  const child = spawn('npx', ['tsx', MOCK_SERVER_PATH], {
+  // `node --import tsx`, not `npx tsx`: one process, so SIGTERM reaches the
+  // server itself. Through npx the signal stops the wrapper and can leave the
+  // server holding its port for the next run.
+  const child = spawn(process.execPath, ['--import', 'tsx', MOCK_SERVER_PATH], {
+    cwd: path.resolve(__dirname, '..'),
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, MOCK_PORT: String(MOCK_PORT) },
   });
@@ -115,14 +117,6 @@ function startMockServer(): ChildProcess {
 }
 
 function startGateway(): ChildProcess {
-  if (!fs.existsSync(GATEWAY_BIN)) {
-    console.error(
-      `\nGateway CLI not found at ${GATEWAY_BIN}\n` +
-        `Build it first:\n  cd integrations/gateway && npm run build\n`,
-    );
-    process.exit(1);
-  }
-
   const child = spawn('node', [GATEWAY_BIN, '--config', CONFIG_PATH, '--dev'], {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -140,18 +134,61 @@ function startGateway(): ChildProcess {
   return child;
 }
 
-function killAll(): void {
-  for (const child of children) {
-    try {
-      child.kill('SIGTERM');
-    } catch {
-      // already exited
-    }
-  }
+/** Stops both servers and waits until they are gone, so their ports are free again. */
+async function killAll(): Promise<void> {
+  await Promise.all(
+    children.map(
+      (child) =>
+        new Promise<void>((resolve) => {
+          if (child.exitCode !== null || child.signalCode !== null) return resolve();
+          const force = setTimeout(() => child.kill('SIGKILL'), 3000);
+          child.once('exit', () => {
+            clearTimeout(force);
+            resolve();
+          });
+          child.kill('SIGTERM');
+        }),
+    ),
+  );
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Resolves once `child` prints `banner`, which both servers do from inside
+ * their own `listen` callback. Probing the port instead would be satisfied by
+ * any process already listening there, and the scenarios would then run
+ * against something that is not this demo.
+ */
+function waitForBanner(
+  child: ChildProcess,
+  name: string,
+  banner: string,
+  timeoutMs = 20_000,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let seen = '';
+    const onData = (data: Buffer): void => {
+      seen += data.toString();
+      if (seen.includes(banner)) settle();
+    };
+    const settle = (err?: Error): void => {
+      clearTimeout(timer);
+      child.stdout?.off('data', onData);
+      child.off('exit', onExit);
+      child.off('error', onError);
+      if (err) reject(err);
+      else resolve();
+    };
+    const onExit = (code: number | null): void =>
+      settle(new Error(`${name} exited before it started listening (exit code ${code})`));
+    const onError = (err: Error): void => settle(new Error(`${name} failed to start: ${err.message}`));
+    const timer = setTimeout(
+      () => settle(new Error(`${name} did not start within ${timeoutMs / 1000}s`)),
+      timeoutMs,
+    );
+    child.stdout?.on('data', onData);
+    child.once('exit', onExit);
+    child.once('error', onError);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -164,76 +201,41 @@ function banner(n: number, title: string): void {
   console.log('='.repeat(70));
 }
 
-async function runScenarios(): Promise<void> {
-  // -------------------------------------------------------------------
-  // Scenario 1: Verified agent reads portfolio
-  // -------------------------------------------------------------------
-  banner(1, 'Verified agent reads portfolio');
+function report(n: number, r: ScenarioResult): boolean {
+  const expected = EXPECTATIONS[n - 1];
+  banner(n, expected.title);
+  console.log(`  Status: ${r.status}`);
+  console.log(`  Body:   ${JSON.stringify(r.body, null, 2)}`);
+  const problem = checkScenario(expected, r);
+  console.log(problem === null ? '  \u2705 PASS' : `  \u274c FAIL — ${problem}`);
+  return problem === null;
+}
 
-  const traderBundle1 = makeDevBundle(7, 1001); // READ+WRITE+FINANCIAL_SMALL
-  const r1 = await callGateway('robinhood_get_portfolio', {}, traderBundle1);
+/** Runs the four scenarios; returns how many passed. */
+async function runScenarios(): Promise<number> {
+  const order = { symbol: 'AAPL', side: 'buy', quantity: 10, type: 'market' };
+  const outcomes: boolean[] = [];
 
-  console.log(`  Status: ${r1.status}`);
-  console.log(`  Body:   ${JSON.stringify(r1.body, null, 2)}`);
-  console.log(r1.status === 200 ? '  \u2705 PASS — portfolio returned' : '  \u274c FAIL — expected 200');
+  // 1. Trader (READ+WRITE+FINANCIAL_SMALL) reads the portfolio → allowed.
+  const traderBundle1 = makeDevBundle(7, 1001);
+  outcomes.push(report(1, await callGateway('robinhood_get_portfolio', {}, traderBundle1)));
 
-  // -------------------------------------------------------------------
-  // Scenario 2: Verified agent places stock order
-  // -------------------------------------------------------------------
-  banner(2, 'Verified agent places stock order');
+  // 2. Same permissions, fresh bundle, places a stock order → allowed.
+  const traderBundle2 = makeDevBundle(7, 1001);
+  outcomes.push(report(2, await callGateway('robinhood_place_stock_order', order, traderBundle2)));
 
-  const traderBundle2 = makeDevBundle(7, 1001); // Fresh bundle, same permissions
-  const r2 = await callGateway(
-    'robinhood_place_stock_order',
-    { symbol: 'AAPL', side: 'buy', quantity: 10, type: 'market' },
-    traderBundle2,
-  );
+  // 3. Reader (READ_DATA only) tries the same order → 403, missing permission.
+  const readerBundle = makeDevBundle(1, 2002);
+  outcomes.push(report(3, await callGateway('robinhood_place_stock_order', order, readerBundle)));
 
-  console.log(`  Status: ${r2.status}`);
-  console.log(`  Body:   ${JSON.stringify(r2.body, null, 2)}`);
-  console.log(r2.status === 200 ? '  \u2705 PASS — order confirmed' : '  \u274c FAIL — expected 200');
+  // 4. The EXACT bundle from scenario 1 again → 401, nonce replay.
+  outcomes.push(report(4, await callGateway('robinhood_get_portfolio', {}, traderBundle1)));
 
-  // -------------------------------------------------------------------
-  // Scenario 3: Read-only agent blocked from trading
-  // -------------------------------------------------------------------
-  banner(3, 'Read-only agent blocked from trading');
-
-  const readerBundle = makeDevBundle(1, 2002); // READ_DATA only
-  const r3 = await callGateway(
-    'robinhood_place_stock_order',
-    { symbol: 'AAPL', side: 'buy', quantity: 10, type: 'market' },
-    readerBundle,
-  );
-
-  console.log(`  Status: ${r3.status}`);
-  console.log(`  Body:   ${JSON.stringify(r3.body, null, 2)}`);
-  console.log(r3.status === 403 ? '  \ud83d\udeab PASS — permission denied (403)' : '  \u274c FAIL — expected 403');
-
-  // -------------------------------------------------------------------
-  // Scenario 4: Replay attack blocked
-  // -------------------------------------------------------------------
-  banner(4, 'Replay attack blocked (reuse nonce from scenario 1)');
-
-  // Deliberately reuse the EXACT bundle from scenario 1
-  const r4 = await callGateway('robinhood_get_portfolio', {}, traderBundle1);
-
-  console.log(`  Status: ${r4.status}`);
-  console.log(`  Body:   ${JSON.stringify(r4.body, null, 2)}`);
-  console.log(r4.status === 401 ? '  \ud83d\udeab PASS — nonce replay rejected (401)' : '  \u274c FAIL — expected 401');
-
-  // -------------------------------------------------------------------
-  // Summary
-  // -------------------------------------------------------------------
-  const passed = [
-    r1.status === 200,
-    r2.status === 200,
-    r3.status === 403,
-    r4.status === 401,
-  ].filter(Boolean).length;
-
+  const passed = outcomes.filter(Boolean).length;
   console.log(`\n${'='.repeat(70)}`);
-  console.log(`  Summary: ${passed}/4 scenarios passed`);
+  console.log(`  Summary: ${passed}/${outcomes.length} scenarios passed`);
   console.log('='.repeat(70));
+  return passed;
 }
 
 // ---------------------------------------------------------------------------
@@ -244,20 +246,22 @@ async function main(): Promise<void> {
   console.log('Bolyra x Robinhood Gateway Demo');
   console.log('Starting servers...\n');
 
+  // Non-zero unless every scenario returned the expected outcome for the expected reason.
+  let exitCode = 1;
   try {
-    startMockServer();
-    startGateway();
+    await Promise.all([
+      waitForBanner(startMockServer(), 'mock Robinhood MCP server', 'Mock Robinhood MCP server listening'),
+      waitForBanner(startGateway(), 'Bolyra gateway', '@bolyra/gateway v'),
+    ]);
 
-    // Wait for both servers to be ready
-    await sleep(3000);
-
-    await runScenarios();
+    const passed = await runScenarios();
+    if (passed === EXPECTATIONS.length) exitCode = 0;
+  } catch (err) {
+    console.error(err);
   } finally {
     console.log('\nShutting down servers...');
-    killAll();
-    // Give processes a moment to exit cleanly
-    await sleep(500);
-    process.exit(0);
+    await killAll();
+    process.exit(exitCode);
   }
 }
 

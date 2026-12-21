@@ -4,16 +4,24 @@
   "private": true,
   "description": "Bolyra gateway demo protecting a mock Robinhood MCP server",
   "scripts": {
-    "mock-server": "npx tsx src/mock-robinhood-mcp.ts",
-    "demo": "npx tsx src/run-demo.ts"
+    "mock-server": "tsx src/mock-robinhood-mcp.ts",
+    "demo": "tsx src/run-demo.ts",
+    "test": "tsx --test test/checks.test.ts test/startup.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@bolyra/gateway": "file:../../integrations/gateway",
-    "@bolyra/sdk": "file:../../sdk",
-    "@bolyra/mcp": "file:../../integrations/mcp"
+    "@bolyra/gateway": "0.6.0"
   },
   "devDependencies": {
     "tsx": "^4.19.0",
-    "typescript": "^5.5.0"
+    "typescript": "^5.5.0",
+    "@types/node": "^22.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "overrides": {
+    "ws": "^8.22.3",
+    "underscore": "^1.13.8"
   }
 }

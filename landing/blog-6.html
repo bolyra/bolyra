@@ -229,9 +229,7 @@ tools:
 cd bolyra/examples/x-mcp-demo
 bash run-demo.sh</code></pre>
 
-    <p>No X API credentials needed. The demo uses a mock server that simulates X's MCP tools and runs in dev mode with mock ZKP proofs (no circuit artifacts or trusted setup required). In production, Shield verifies real Groth16 proof bundles from the <code>@bolyra/sdk</code>. To use the real X API, install <a href="https://docs.x.com/tools/mcp">xurl</a> and run:</p>
-
-<pre><code>bolyra-shield --server "xurl mcp" --config shield.yaml</code></pre>
+    <p>No X API credentials needed. The demo uses a mock server that simulates X's MCP tools and runs in dev mode with mock ZKP proofs (no circuit artifacts or trusted setup required). It is a mock-only demonstration: its <code>shield.yaml</code> enables dev mode and is not a configuration for the real X API.</p>
 
     <h2>What this means</h2>
 

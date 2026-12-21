@@ -828,6 +828,54 @@ jobs:
           npm run demo
           npm test
 
+  robinhood-demo-example:
+    name: Robinhood gateway demo — landing-page path from a clean checkout
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+
+      # The instructions on bolyra.ai/blog-4 and in the example README, against the
+      # PUBLISHED @bolyra/gateway: nothing else in the repo is built first. The demo
+      # connects to the mock MCP server and gateway via loopback and exits non-zero
+      # unless all four scenarios return the expected status, error code and denial
+      # reason. Its tests also prove it fails when either port is held by another process.
+      - name: Install, typecheck, run the demo, run its tests
+        working-directory: examples/robinhood-demo
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run demo
+          npm test
+
+  x-mcp-demo-example:
+    name: X MCP shield demo — landing-page path from a clean checkout
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+
+      # The instructions on bolyra.ai/blog-6 and in the example README, against the
+      # PUBLISHED @bolyra/sdk, @bolyra/mcp and @bolyra/shield. `bash run-demo.sh` is
+      # the documented entry point and runs FIRST, with no node_modules, so its own
+      # install branch is what gets exercised (the lockfile job covers `npm ci`). It
+      # stops at the first scenario whose calls do not match the documented allow /
+      # deny outcome and reason.
+      - name: Run the demo from a fresh clone, then typecheck and run its tests
+        working-directory: examples/x-mcp-demo
+        run: |
+          bash run-demo.sh
+          npm run typecheck
+          npm test
+
   managed-revocation-example:
     name: Managed revocation example — register, spend, revoke, deny against wrangler dev
     runs-on: ubuntu-latest
