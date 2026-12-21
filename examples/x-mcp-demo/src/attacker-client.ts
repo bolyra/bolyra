@@ -4,17 +4,15 @@
  */
 import { spawn } from 'child_process';
 import * as readline from 'readline';
-import * as path from 'path';
-import { printHeader, printResult, jsonRpcInit, jsonRpcCall } from './shared';
+import { MISSING_PROOF } from './checks';
+import { SHIELD_BIN, MOCK_SERVER, CONFIG, DEMO_DIR, printHeader, expectResult, finish, jsonRpcInit, jsonRpcCall } from './shared';
 
-const SHIELD_BIN = path.resolve(__dirname, '../../../integrations/shield/dist/cli.js');
-const MOCK_SERVER = `npx tsx ${path.resolve(__dirname, 'mock-x-server.ts')}`;
-const CONFIG = path.resolve(__dirname, '../shield.yaml');
 
 async function main() {
   printHeader('Scenario 1: Attacker (no Bolyra proof)');
 
   const shield = spawn('node', [SHIELD_BIN, '--server', MOCK_SERVER, '--config', CONFIG], {
+    cwd: DEMO_DIR,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 
@@ -41,14 +39,14 @@ async function main() {
 
   console.log('  Calling search_recent_posts without proof...');
   const res1 = await send(jsonRpcCall(2, 'search_recent_posts', { query: 'bolyra' }));
-  printResult('search_recent_posts', res1);
+  expectResult('search_recent_posts', res1, MISSING_PROOF);
 
   console.log('  Calling add_bookmark without proof...');
   const res2 = await send(jsonRpcCall(3, 'add_bookmark', { post_id: '123' }));
-  printResult('add_bookmark', res2);
+  expectResult('add_bookmark', res2, MISSING_PROOF);
 
   shield.kill('SIGTERM');
-  console.log('  Result: Both calls rejected. Shield requires proof bundles.\n');
+  finish('Both calls rejected. Shield requires proof bundles.');
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

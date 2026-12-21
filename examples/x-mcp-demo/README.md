@@ -15,25 +15,31 @@ All tools not listed in `shield.yaml` are rejected (`defaultDeny: true`).
 ## Run
 
 ```bash
-# From this directory
+# From this directory (installs dependencies on first run)
 bash run-demo.sh
 
-# Or individual scenarios
+# Or individual scenarios, after `npm install`
 npx tsx src/attacker-client.ts
 npx tsx src/legit-client.ts
 npx tsx src/delegated-client.ts
 ```
 
-## With real X API
+Needs Node 20 or newer. The demo installs the **published** `@bolyra/sdk`,
+`@bolyra/mcp` and `@bolyra/shield` from npm at pinned versions, so it runs
+from a fresh clone with nothing else in the repo built.
 
-Replace the mock server command with `xurl mcp`:
+Each call is checked against the table above: an allowed call must return a
+result, and a denied call must carry the expected error code and reason
+(missing proof, or the specific permission gap). A scenario that deviates
+exits non-zero and stops `run-demo.sh`. `npm test` checks that rule against
+wrong-reason responses.
 
-```bash
-# Run shield with xurl instead of mock
-bolyra-shield --server "xurl mcp" --config shield.yaml
-```
+## Mock only
 
-Requires [xurl](https://docs.x.com/tools/mcp) installed and authenticated.
+This demo runs against a mock server that stands in for X's MCP tools, with
+mock proofs. `shield.yaml` sets `devMode: true`, which is what accepts those
+mock proofs. Nothing here is a configuration for the real X API or for
+production use.
 
 ## Tool Policy
 

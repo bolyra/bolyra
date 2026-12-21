@@ -4,12 +4,9 @@
  */
 import { spawn } from 'child_process';
 import * as readline from 'readline';
-import * as path from 'path';
-import { printHeader, printResult, jsonRpcInit, jsonRpcCall, proveReadOnly, tick } from './shared';
+import { ALLOWED, missingPermission } from './checks';
+import { SHIELD_BIN, MOCK_SERVER, CONFIG, DEMO_DIR, printHeader, expectResult, finish, jsonRpcInit, jsonRpcCall, proveReadOnly, tick } from './shared';
 
-const SHIELD_BIN = path.resolve(__dirname, '../../../integrations/shield/dist/cli.js');
-const MOCK_SERVER = `npx tsx ${path.resolve(__dirname, 'mock-x-server.ts')}`;
-const CONFIG = path.resolve(__dirname, '../shield.yaml');
 
 async function main() {
   printHeader('Scenario 3: Delegated Agent (READ_DATA only)');
@@ -19,6 +16,7 @@ async function main() {
   console.log(`  Effective permissions: READ_DATA only (0b00000001)\n`);
 
   const shield = spawn('node', [SHIELD_BIN, '--server', MOCK_SERVER, '--config', CONFIG], {
+    cwd: DEMO_DIR,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 
@@ -47,7 +45,7 @@ async function main() {
   const call2 = JSON.parse(jsonRpcCall(2, 'search_recent_posts', { query: 'zkp identity' }));
   call2.params._meta = { bolyra: auth.bundle };
   const res1 = await send(JSON.stringify(call2));
-  printResult('search_recent_posts', res1);
+  expectResult('search_recent_posts', res1, ALLOWED);
 
   await tick();
   const auth2 = await proveReadOnly();
@@ -55,7 +53,7 @@ async function main() {
   const call3 = JSON.parse(jsonRpcCall(3, 'add_bookmark', { post_id: '789' }));
   call3.params._meta = { bolyra: auth2.bundle };
   const res2 = await send(JSON.stringify(call3));
-  printResult('add_bookmark', res2);
+  expectResult('add_bookmark', res2, missingPermission('10b', '1b'));
 
   await tick();
   const auth3 = await proveReadOnly();
@@ -63,10 +61,10 @@ async function main() {
   const call4 = JSON.parse(jsonRpcCall(4, 'create_article', { title: 'Unauthorized', body: 'Should fail' }));
   call4.params._meta = { bolyra: auth3.bundle };
   const res3 = await send(JSON.stringify(call4));
-  printResult('create_article', res3);
+  expectResult('create_article', res3, missingPermission('100010b', '1b'));
 
   shield.kill('SIGTERM');
-  console.log('  Result: Search allowed, bookmark + article denied. Delegation narrowed scope.\n');
+  finish('Search allowed, bookmark + article denied. Delegation narrowed scope.');
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

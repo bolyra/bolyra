@@ -17,13 +17,18 @@ Demonstrates how [@bolyra/gateway](https://www.npmjs.com/package/@bolyra/gateway
 # From repo root
 cd examples/robinhood-demo
 npm install
-
-# Build the gateway (if not already built)
-cd ../../integrations/gateway && npm run build && cd ../../examples/robinhood-demo
-
-# Run the demo
 npm run demo
 ```
+
+Needs Node 20 or newer. The demo installs the **published** `@bolyra/gateway`
+from npm at a pinned version, so it runs from a fresh clone with nothing else
+in the repo built.
+
+A scenario passes only when the HTTP status, the JSON-RPC error code and the
+stated denial reason all match the table above: a 401 for any other auth
+failure does not count as the replay rejection. `npm run demo` exits non-zero
+unless all four pass. `npm test` checks that rule against wrong-reason
+responses.
 
 ## Architecture
 

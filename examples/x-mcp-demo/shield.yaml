@@ -1,5 +1,6 @@
 # Shield config for X MCP demo
-# Wraps X's xurl MCP server (or mock) with per-tool ZKP authorization.
+# Wraps the demo's mock X MCP server with per-tool authorization.
+# Mock only: devMode accepts the mock proofs the demo clients generate.
 
 devMode: true
 defaultDeny: true    # Reject tools not listed below

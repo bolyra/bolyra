@@ -5,18 +5,27 @@
   "description": "Demo: Bolyra Shield wrapping X's xurl MCP with per-tool ZKP authorization.",
   "scripts": {
     "demo": "bash run-demo.sh",
-    "demo:attacker": "npx tsx src/attacker-client.ts",
-    "demo:legit": "npx tsx src/legit-client.ts",
-    "demo:delegated": "npx tsx src/delegated-client.ts"
+    "demo:attacker": "tsx src/attacker-client.ts",
+    "demo:legit": "tsx src/legit-client.ts",
+    "demo:delegated": "tsx src/delegated-client.ts",
+    "test": "tsx --test test/checks.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@bolyra/mcp": "file:../../integrations/mcp",
-    "@bolyra/sdk": "file:../../sdk",
-    "@bolyra/shield": "file:../../integrations/shield"
+    "@bolyra/mcp": "0.6.5",
+    "@bolyra/sdk": "0.6.1",
+    "@bolyra/shield": "0.2.0"
   },
   "devDependencies": {
     "tsx": "^4.19.0",
     "typescript": "^5.5.0",
     "@types/node": "^22.0.0"
+  },
+  "overrides": {
+    "ws": "^8.22.3",
+    "underscore": "^1.13.8"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
