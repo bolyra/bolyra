@@ -32,7 +32,6 @@ EXCLUDED="
 ./examples/receipt-scoring-kit
 ./examples/stripe-acp-demo
 ./examples/stripe-ai-mandate-demo
-./examples/x402-evc-profile
 ./integrations/mpp-payments/examples/mandate-demo
 "
 

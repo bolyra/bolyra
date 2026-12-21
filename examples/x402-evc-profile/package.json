@@ -4,14 +4,24 @@
   "private": true,
   "description": "x402 EVC authorization-evidence profile — $25 allow / $500 deny / replay deny",
   "scripts": {
-    "demo": "npx tsx src/demo.ts"
+    "demo": "tsx src/demo.ts",
+    "test": "tsx --test test/scenario.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": "^20.19.0 || ^22.12.0 || >=23.0.0"
   },
   "dependencies": {
-    "@bolyra/mpp": "file:../../integrations/mpp-payments",
-    "@bolyra/payment-protocols": "file:../../integrations/payment-protocols"
+    "@bolyra/mpp": "0.7.0",
+    "@bolyra/payment-protocols": "0.9.0"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
     "tsx": "^4.19.0",
     "typescript": "^5.5.0"
+  },
+  "overrides": {
+    "ws": "^8.22.3",
+    "underscore": "^1.13.8"
   }
 }

@@ -807,6 +807,27 @@ jobs:
           npm run demo
           npm test
 
+  x402-evc-profile-example:
+    name: x402 EVC profile example — demo and tests from a clean checkout
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+
+      # The README quick start (lockfile-exact via npm ci) against the PUBLISHED @bolyra/mpp and
+      # @bolyra/payment-protocols: nothing else in the repo is built first. The demo
+      # exits non-zero unless every step returns the expected status and denial code.
+      - name: Install, typecheck, run the demo, run its tests
+        working-directory: examples/x402-evc-profile
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run demo
+          npm test
+
   managed-revocation-example:
     name: Managed revocation example — register, spend, revoke, deny against wrangler dev
     runs-on: ubuntu-latest
