@@ -27,7 +27,7 @@ reference host, with **no `npm install`** — the host suite uses only Node
 builtins. Expect:
 
 ```
-28 passed, 0 failed, 0 skipped
+30 passed, 0 failed, 0 skipped
 ```
 
 Exit code is `0` when everything passes and `1` on any failure, so it drops
@@ -155,10 +155,18 @@ No install step for the suite itself, and a non-zero exit fails the job.
 ## 7. The rest of the suite
 
 `--type host_behavior` is the part that matters for a host implementer and the
-part that runs dependency-free. The full run (`npm run conformance`, 112 vectors)
+part that runs dependency-free. The full run (`npm run conformance`, 126 vectors)
 also covers handshake, signature, Merkle, and delegation vectors against this
-repo's circuits — those need `npm install` and are about *our* implementation,
-not yours.
+repo's circuits. Those are about *our* implementation, not yours, and need two
+installs first, the same ones CI runs:
+
+```sh
+(cd circuits && npm ci)
+(cd integrations/receipts && npm ci)
+npm run conformance
+```
+
+Experimental vectors and cases with unmet prerequisites are reported as skipped.
 
 ## 8. Tell us it passed
 

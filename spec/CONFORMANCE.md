@@ -1,17 +1,17 @@
 # Bolyra Protocol Conformance Report
 
-**Generated:** 2026-08-26T17:37:03.110Z
-**Spec version:** 0.6.0
+**Generated:** 2026-12-21T06:03:36.374Z
+**Spec version:** 0.11.0
 **Runner:** spec/conformance-runner.js
 
 ## Summary
 
 | Metric | Count |
 |--------|-------|
-| Total vectors | 112 |
-| Passed | 107 |
+| Total vectors | 126 |
+| Passed | 104 |
 | Failed | 0 |
-| Skipped | 5 |
+| Skipped | 22 |
 
 ## Results by Category
 
@@ -131,18 +131,18 @@
 
 | # | Vector ID | Expected | Status |
 |---|-----------|----------|--------|
-| 1 | external-verifier-allow-agent | PASS | ✓ PASS |
-| 2 | external-verifier-allow-host-nonce | PASS | ✓ PASS |
-| 3 | external-verifier-deny-malformed-input | PASS | ✓ PASS |
-| 4 | external-verifier-deny-scope-exceeded | PASS | ✓ PASS |
-| 5 | external-verifier-deny-model-mismatch | PASS | ✓ PASS |
+| 1 | external-verifier-allow-agent | PASS | – SKIP |
+| 2 | external-verifier-allow-host-nonce | PASS | – SKIP |
+| 3 | external-verifier-deny-malformed-input | PASS | – SKIP |
+| 4 | external-verifier-deny-scope-exceeded | PASS | – SKIP |
+| 5 | external-verifier-deny-model-mismatch | PASS | – SKIP |
 | 6 | external-verifier-kind-zk-default | PASS | ✓ PASS |
 | 7 | external-verifier-kind-zk-explicit | PASS | ✓ PASS |
 | 8 | external-verifier-kind-classical-allow | PASS | ✓ PASS |
 | 9 | external-verifier-kind-external-deny | PASS | ✓ PASS |
 | 10 | external-verifier-kind-invalid-rejected | FAIL | ✓ PASS |
 
-### Host Behavior (28 vectors)
+### Host Behavior (30 vectors)
 
 | # | Vector ID | Expected | Status |
 |---|-----------|----------|--------|
@@ -174,6 +174,8 @@
 | 26 | host-deny-slow-allow-past-deadline | PASS | ✓ PASS |
 | 27 | host-allow-well-behaved-kind-classical | PASS | ✓ PASS |
 | 28 | host-allow-well-behaved-kind-external | PASS | ✓ PASS |
+| 29 | host-deny-signal-death-after-allow | PASS | ✓ PASS |
+| 30 | host-allow-well-behaved-kind-zk | PASS | ✓ PASS |
 
 ### Receipt Binding (7 vectors)
 
@@ -186,6 +188,28 @@
 | 5 | receipt-binding-wrong-kind | PASS | ✓ PASS |
 | 6 | receipt-binding-malformed-block | PASS | ✓ PASS |
 | 7 | receipt-binding-chained-one-forged | PASS | ✓ PASS |
+
+### Verifier Envelope (11 vectors)
+
+| # | Vector ID | Expected | Status |
+|---|-----------|----------|--------|
+| 1 | verifier-envelope-deny-non-json-stdin | PASS | – SKIP |
+| 2 | verifier-envelope-deny-empty-stdin | PASS | – SKIP |
+| 3 | verifier-envelope-deny-request-not-object | PASS | – SKIP |
+| 4 | verifier-envelope-deny-json-null-request | PASS | – SKIP |
+| 5 | verifier-envelope-deny-concatenated-requests | PASS | – SKIP |
+| 6 | verifier-envelope-deny-trailing-garbage-request | PASS | – SKIP |
+| 7 | verifier-envelope-deny-missing-bundle | PASS | – SKIP |
+| 8 | verifier-envelope-deny-empty-bundle | PASS | – SKIP |
+| 9 | verifier-envelope-deny-wrong-type-capabilities | PASS | – SKIP |
+| 10 | verifier-envelope-deny-nonpositive-now-unix | PASS | – SKIP |
+| 11 | verifier-envelope-deny-unsupported-version | PASS | – SKIP |
+
+### Verifier Config Fault (1 vector)
+
+| # | Vector ID | Expected | Status |
+|---|-----------|----------|--------|
+| 1 | verifier-config-fault-internal-error-exits-non-zero | PASS | – SKIP |
 
 ## References
 
