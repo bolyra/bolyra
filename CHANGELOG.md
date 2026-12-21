@@ -102,13 +102,13 @@ provenance attestation and no release tag.
 - The approval boundary checks added on main before any release now live in `@bolyra/approvals`; they
   were never part of a published `@bolyra/receipts`.
 
-## @bolyra/mpp 0.8.0 (Unreleased)
+## @bolyra/mpp 0.8.0 (2026-12-21)
 
 ### Changed (breaking)
 
 - `mppx` peer dependency moves from exactly `0.8.13` to exactly `0.18.0`, the version the real-mppx
   integration suite now runs against. **Migration:** install `mppx@0.18.0`. mppx 0.8.13 remains
-  supported only by `@bolyra/mpp` 0.7.0; beside it, install `viem@2.57.15` or older, because viem
+  supported only by `@bolyra/mpp` 0.7.0; beside it, install `viem@2.57.15`, because viem
   2.57.16+ declares an optional peer `mppx >=0.17.0` and a fresh install otherwise fails `ERESOLVE`.
 
 ### Fixed
