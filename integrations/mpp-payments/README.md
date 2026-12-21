@@ -21,32 +21,44 @@ One line: **MPP moves the money; Bolyra proves the mandate.**
 
 ## Install
 
-Into an existing mppx server:
+> **Published vs. this branch.** npm has `@bolyra/mpp` **0.7.0**, which pairs
+> with `mppx` exactly **0.8.13**. The rest of this README describes **0.8.0**
+> (`mppx` exactly 0.18.0), which is in the repository but **not yet
+> published**. In particular, the lifecycle and denial semantics under
+> "Three stages, three hooks" are 0.8.0 behaviour and do not describe 0.7.0.
+
+Install the published pair:
 
 ```bash
-npm install @bolyra/mpp
+npm install --save-exact @bolyra/mpp@0.7.0 mppx@0.8.13 viem@2.57.15
 ```
 
-Starting fresh? Install both, pinned to the supported pair:
-
-```bash
-npm install @bolyra/mpp mppx@0.18.0
-```
+The `viem` pin is part of the command, not optional: mppx 0.8.13 needs viem
+as a peer, and viem releases after 2.57.15 require mppx 0.17+, so leaving
+viem unpinned fails with `ERESOLVE`. `--save-exact` keeps npm from saving
+caret ranges that would let a later install drift back into that conflict.
 
 `mppx` is an optional peer dependency — this package never imports it at
-runtime; it wraps the method objects you already build with mppx. The peer
-range is **exactly `0.18.0`**, so an unpinned `npm install ... mppx` can fail
-with `ERESOLVE`; the command above avoids it. mppx 0.8.13 is supported only by
-`@bolyra/mpp` 0.7.0 (install `viem@2.57.15` or older beside it: newer viem
-releases require mppx 0.17+).
+runtime; it wraps the method objects you already build with mppx. Since
+0.5.0 each `@bolyra/mpp` release pins its peer to **one exact** mppx version,
+so an unpinned `npm install @bolyra/mpp mppx` fails with `ERESOLVE`; the
+command above avoids it.
+
+**Do not override the peer pin** (`--force`, `--legacy-peer-deps`, or an
+`overrides` entry). mppx added `validate` and `broadcast` server hooks in
+0.8.14, and `@bolyra/mpp` 0.7.0 does not wrap them. Against a newer mppx,
+0.7.0 still denies at the HTTP preflight stage before a protected action,
+but standalone credential calls can proceed without a Bolyra authorization
+decision. Nothing checks the pairing at runtime. The supported 0.7.0 pairing
+is unaffected.
 
 ### Supported versions
 
 | | Version |
 |---|---|
-| `@bolyra/mpp` | 0.8.0 |
-| `mppx` (peer) | exactly 0.18.0 (0.8.13 was the pair for `@bolyra/mpp` 0.7.0) |
-| `@bolyra/cli` | requires `@bolyra/mpp` ^0.7.0, which includes 0.7.0 and excludes 0.8.0 on 0.x semver; the CLI's range gets its own bump as a follow-up |
+| `@bolyra/mpp` on npm | 0.7.0, with `mppx` exactly 0.8.13 |
+| `@bolyra/mpp` in this repository | 0.8.0 (unpublished), with `mppx` exactly 0.18.0 |
+| `@bolyra/cli` | Published 0.9.0 depends on `@bolyra/mpp` `^0.4.0`. The repository CLI depends on `^0.7.0`. Neither range includes 0.8.0. |
 | Node | `>=20` (`engines`; 18 dropped in 0.7.0); CI runs Node 20, release validation Node 22; Node 24 is exercised only locally |
 
 ### Spend mandates authorize a TIER, not an amount
@@ -110,7 +122,8 @@ method but are not separately validated by this package's tests:
 import { Mppx, tempo } from 'mppx/server'
 import { bolyraGate, handleDenials } from '@bolyra/mpp'
 
-const tempoCharge = tempo({
+// `tempo()` returns its methods as an array; the first is the charge method.
+const [tempoCharge] = tempo({
   currency: '0x20c0000000000000000000000000000000000000',
   recipient: '0x742d35Cc6634c0532925a3b844bC9e7595F8fE00',
 })
