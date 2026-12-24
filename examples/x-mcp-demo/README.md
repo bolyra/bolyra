@@ -1,6 +1,6 @@
 # Bolyra + X MCP Demo
 
-Demonstrates [Bolyra Shield](../../integrations/shield/) wrapping X's MCP server with per-tool ZKP authorization.
+Demonstrates [Bolyra Shield](../../integrations/shield/) applying per-tool permission policies to a mock server modeled on X's MCP tools, using mock proofs. No request is made to X.
 
 ## What it shows
 
