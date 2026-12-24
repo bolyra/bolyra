@@ -157,6 +157,21 @@ describe('bolyra verify — parent shell', () => {
     expect(process.exitCode ?? 0).toBe(0);
   });
 
+  it('denies stdin that is not valid UTF-8 with malformed_input and exit 0, no worker', async () => {
+    // A lossy decode would turn the 0xff into U+FFFD and hand the worker valid JSON.
+    mockStdin(Buffer.concat([Buffer.from('{"version":1,"hello":"'), Buffer.from([0xff]), Buffer.from('"}')]));
+    const runIsolated = jest
+      .fn<Promise<IsolatedResult>, [string, IsolationOptions]>()
+      .mockResolvedValue({ verdict: { verdict: 'allow' }, exitCode: 0 });
+
+    await run([], { runIsolated: runIsolated as unknown as FakeRunIsolated });
+
+    expect(runIsolated).not.toHaveBeenCalled();
+    const verdict = JSON.parse(stdoutPayload() as string);
+    expect(verdict).toMatchObject({ verdict: 'deny', code: 'malformed_input' });
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
   it('writes the isolated allow verdict to stdout and exits 0', async () => {
     mockStdin('{"version":1,"hello":"world"}');
     const runIsolated = jest

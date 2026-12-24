@@ -196,7 +196,12 @@ Your operator issues a binding (for spend mandates, `bolyra mandate issue`;
 for anything else, the SDK's signed request binding). Registration is the
 signed binding lifted out of a presentation: `{ "version": 1, "binding": {…},
 "signature": { "R8": { "x", "y" }, "S" }, "operator_pubkey": { "x", "y" } }`,
-decimal digit strings only, at most 64 KiB, posted with the admin token. The
+valid UTF-8, at most 64 KiB, posted with the admin token. The five signature
+and public-key values must be canonical decimal strings below the BN254 scalar
+field order. `binding.expiry` must denote an exact positive safe integer in the
+JSON text. Leading-zero spellings previously accepted for keys and signatures
+now return `400 malformed_input`. `bolyra mandate issue` already produces
+canonical values for these fields. The
 response's `credential_id` (64 hex) is a pure function of your operator key
 and the signed binding: every presentation of that binding maps to it, so
 revoking the id denies all of them, including presentations minted after the

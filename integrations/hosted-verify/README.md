@@ -297,6 +297,12 @@ except the role-mismatch `403`, which is exactly `{ "error": "forbidden" }`.
   `{ "version": 1, "binding": { agent_name, project_key, program, model, capabilities, expiry },
      "signature": { "R8": { "x", "y" }, "S" }, "operator_pubkey": { "x", "y" } }`
   — the same binding shape a presentation carries, signed by the operator key.
+  The five signature and key values are canonical decimal strings: digits only,
+  no leading zero, below the BN254 field order. `binding.expiry` is an exact
+  integer in the body text, and the body is valid UTF-8. Anything else is
+  `400 malformed_input`. (Earlier builds accepted a key or signature value
+  written with leading zeros and treated it as the same credential; it is now
+  refused. `bolyra mandate issue` has always written the canonical form.)
   Checks, in order: the canonical binding is within 16 KiB (`413 payload_too_large`;
   see Limits), the operator key is in this tenant's `trusted_operators`
   (`403 untrusted_operator`), the signature verifies (`400 binding_signature_invalid`),

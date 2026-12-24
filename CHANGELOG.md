@@ -102,6 +102,44 @@ provenance attestation and no release tag.
 - The approval boundary checks added on main before any release now live in `@bolyra/approvals`; they
   were never part of a published `@bolyra/receipts`.
 
+## @bolyra/cli (Unreleased) and hosted-verify (not yet deployed)
+
+### Fixed
+
+Tightened bundle and request parsing in `bolyra verify` and the hosted verifier, sharing the
+canonical field-element and exact-integer expiry checks introduced in `@bolyra/mpp` 0.8.1. Earlier builds accepted certain malformed or noncanonical representations. No
+authorization beyond the operator-signed binding has been demonstrated. Mandates written by
+`bolyra mandate issue` are unaffected.
+
+- **Field elements.** `model_hash`, `operator_pubkey.x`/`.y`, `permission_bitmask`, `sig.R8.x`/`.y`,
+  `sig.S` and a delegation leaf's `delegatee_scope` and `delegatee_commitment` must be canonical
+  decimal strings below the BN254 scalar field order. They were passed to `BigInt()`, which also
+  accepts hexadecimal, octal, binary and surrounding whitespace. Leading zeros are rejected except
+  for `"0"` itself. Noncanonical values produce `invalid_bundle` (`delegation_invalid` for a leaf).
+- **Expiry.** In a `bvp: 1` bundle, `binding.expiry` and `agent.credential.expiry` must denote an
+  exact integer in the JSON text (spec §4.1). `JSON.parse` rounds `1800000600.000000001` to
+  `1800000600`, so such a value passed the integer check. It is now `invalid_bundle`; `1800000600.0`
+  is still accepted. A delegation leaf's `delegatee_expiry` must be a positive safe integer.
+- **UTF-8.** The base64url bundle form, `bolyra verify` stdin and hosted request bodies are decoded
+  as strict UTF-8. An invalid byte was replaced with U+FFFD and the result could still parse. A
+  bundle is now `invalid_bundle`; a request is `malformed_input`. The hosted verifier also rejects a
+  leading UTF-8 byte order mark in request bodies and decoded base64url bundles, which earlier
+  builds silently stripped.
+
+### Changed
+
+- **Hosted registration (`POST /v1/credentials`)** takes the same canonical field-element grammar
+  and the same exact-integer expiry as the verify path. A key or signature value written with
+  leading zeros was accepted and treated as the same credential; it is now `400 malformed_input`.
+  A credential id is still a pure function of the operator key and the signed binding.
+
+### Not changed
+
+- The CLI's private worker-to-parent verdict channel, proof envelope validation (the SDK's
+  `validateEnvelope`), the hosted `trusted_operators` configuration reader, and both reference
+  hosts.
+- This change leaves the existing `@bolyra/mpp` dependency on main at `^0.7.0`.
+
 ## @bolyra/mpp 0.8.1 (2026-12-24)
 
 ### Fixed

@@ -30,6 +30,7 @@ import {
   emitVerdictFromWorker,
   type IsolationOptions,
 } from '../verify/isolation';
+import { decodeUtf8Strict } from '../verify/strict';
 
 /** Upper bound on the request read from stdin: 1 MiB (spec §7.2). */
 const MAX_STDIN = 1024 * 1024;
@@ -115,7 +116,9 @@ function reconstructFlags(values: ParsedValues): string[] {
  * and reports `oversize: true` — an oversized request is rejected without ever
  * buffering the whole thing.
  */
-async function readStdinBounded(limit: number): Promise<{ data: string; oversize: boolean }> {
+async function readStdinBounded(
+  limit: number,
+): Promise<{ data: string | null; oversize: boolean }> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of process.stdin) {
@@ -126,7 +129,9 @@ async function readStdinBounded(limit: number): Promise<{ data: string; oversize
     }
     chunks.push(buf);
   }
-  return { data: Buffer.concat(chunks).toString('utf8'), oversize: false };
+  // Strict UTF-8: `null` when the bytes are not valid UTF-8, where a lossy
+  // decode would have replaced them with U+FFFD and carried on.
+  return { data: decodeUtf8Strict(Buffer.concat(chunks)), oversize: false };
 }
 
 /**
@@ -182,6 +187,7 @@ export async function run(
     try {
       const { data, oversize } = await readStdinBounded(MAX_STDIN);
       if (oversize) throw new Error('request exceeds maximum size');
+      if (data === null) throw new Error('request is not valid UTF-8');
       request = JSON.parse(data) as VerifierRequest;
     } catch {
       emitVerdictFromWorker(deny('malformed_input', 'worker: request stdin is not valid JSON'));
@@ -207,6 +213,11 @@ export async function run(
     process.stdout.write(
       JSON.stringify(deny('malformed_input', 'request exceeds maximum size (1 MiB)')),
     );
+    process.exitCode = 0;
+    return;
+  }
+  if (data === null) {
+    process.stdout.write(JSON.stringify(deny('malformed_input', 'request stdin is not valid UTF-8')));
     process.exitCode = 0;
     return;
   }

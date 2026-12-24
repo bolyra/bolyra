@@ -77,6 +77,8 @@ import { BODY_READ_DEADLINE_MS, TIMEOUT, withDeadline, withRegistryDeadline } fr
 import { cachedProbeRegistry } from './health-probe';
 import { credentialId, CREDENTIAL_ID_PATTERN, CREDENTIAL_ID_VERSION } from './credential-id';
 import { parseRegistration, type RegistryErrorCode } from './routes/credentials';
+import { decodeUtf8Strict } from './verify/strict';
+import { hasExactBindingExpiry } from './verify/bundle';
 import { MAX_ACTIVE_CREDENTIALS, MAX_BINDING_JSON_BYTES, utf8ByteLength, type TenantRegistry } from './registry';
 
 // Durable Object classes must be exported from the Worker's main module.
@@ -182,12 +184,19 @@ function cfRayFrom(request: Request): string | undefined {
  *   too_large     over the byte cap (declared or streamed)
  *   stream_error  the body stream errored (client reset, malformed chunked encoding)
  *   stall         the body did not finish within BODY_READ_DEADLINE_MS
+ *   invalid_utf8  the bytes are not valid UTF-8 (a lossy decode would have replaced them)
  */
-type BodyRead = { kind: 'ok'; text: string } | { kind: 'too_large' } | { kind: 'stream_error' } | { kind: 'stall' };
+type BodyRead =
+  | { kind: 'ok'; text: string }
+  | { kind: 'too_large' }
+  | { kind: 'stream_error' }
+  | { kind: 'stall' }
+  | { kind: 'invalid_utf8' };
 
 /** The wire message for a body stream that errored; never the error's own text. */
 const BODY_STREAM_ERROR_MESSAGE = 'request body could not be read';
 const BODY_STALL_MESSAGE = 'request body stalled';
+const BODY_INVALID_UTF8_MESSAGE = 'request body is not valid UTF-8';
 
 /** `reader.cancel()` is best-effort: a cancel that throws or rejects changes nothing. */
 function cancelQuietly(reader: ReadableStreamDefaultReader<Uint8Array>): void {
@@ -237,7 +246,10 @@ async function drainCapped(reader: ReadableStreamDefaultReader<Uint8Array>, maxB
     merged.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { kind: 'ok', text: new TextDecoder('utf-8').decode(merged) };
+  // Strict: an invalid byte is refused rather than replaced with U+FFFD, and a
+  // byte order mark is kept so the JSON parse rejects it.
+  const text = decodeUtf8Strict(merged);
+  return text === null ? { kind: 'invalid_utf8' } : { kind: 'ok', text };
 }
 
 /** The one wire message for every fail-closed configuration or quarantine 500. */
@@ -386,7 +398,9 @@ async function handleVerify(
         ? deny('malformed_input', `request body exceeds the ${MAX_BODY_BYTES}-byte bound`)
         : read.kind === 'stream_error'
           ? deny('malformed_input', BODY_STREAM_ERROR_MESSAGE)
-          : deny('internal_error', BODY_STALL_MESSAGE); // no trustworthy input to judge: the §7.1 500
+          : read.kind === 'invalid_utf8'
+            ? deny('malformed_input', BODY_INVALID_UTF8_MESSAGE)
+            : deny('internal_error', BODY_STALL_MESSAGE); // no trustworthy input to judge: the §7.1 500
     return { verdict, response: verdictResponse(verdict, undefined, env) };
   }
 
@@ -496,6 +510,8 @@ async function handleRegister(
       return fail(400, 'malformed_input', BODY_STREAM_ERROR_MESSAGE);
     case 'stall':
       return fail(500, 'internal_error', BODY_STALL_MESSAGE);
+    case 'invalid_utf8':
+      return fail(400, 'malformed_input', BODY_INVALID_UTF8_MESSAGE);
   }
   let raw: unknown;
   try {
@@ -505,6 +521,11 @@ async function handleRegister(
   }
   const parsed = parseRegistration(raw);
   if (!parsed.ok) return fail(400, 'malformed_input', parsed.message);
+  // `JSON.parse` has already rounded the number; judge the source text, as the
+  // verify path does for a presented bundle.
+  if (!hasExactBindingExpiry(read.text)) {
+    return fail(400, 'malformed_input', 'binding: expiry must be an exact integer');
+  }
   const { binding, signature, operator_pubkey } = parsed.value;
   // The stored form is bounded in UTF-8 bytes, checked before any crypto work.
   const bindingJson = canonicalize(binding);

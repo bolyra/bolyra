@@ -47,8 +47,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** The wire grammar is decimal digits only — narrower than what `BigInt()` would accept. */
-const isDecimal = (v: string): boolean => /^[0-9]+$/.test(v);
 
 /** An object with exactly these keys — unknown nested fields are rejected like unknown top-level ones. */
 function hasExactKeys(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
@@ -88,16 +86,11 @@ export function parseRegistration(body: unknown): ParseResult {
     if (isVerifyDenial(e)) return { ok: false, message: 'signature: missing or ill-typed fields' };
     throw e;
   }
-  if (
-    !hasExactKeys(body.operator_pubkey, ['x', 'y']) ||
-    !isPointDec(body.operator_pubkey) ||
-    !isDecimal(body.operator_pubkey.x) ||
-    !isDecimal(body.operator_pubkey.y)
-  ) {
-    return { ok: false, message: 'operator_pubkey must be { x, y } decimal strings' };
-  }
-  if (!isDecimal(signature.R8.x) || !isDecimal(signature.R8.y) || !isDecimal(signature.S)) {
-    return { ok: false, message: 'signature: missing or ill-typed fields' };
+  // `parseSig` and `isPointDec` take canonical field elements only: decimal
+  // digits, no leading zero, below the BN254 field order — the same grammar the
+  // verify path applies to a presented bundle.
+  if (!hasExactKeys(body.operator_pubkey, ['x', 'y']) || !isPointDec(body.operator_pubkey)) {
+    return { ok: false, message: 'operator_pubkey must be { x, y } canonical decimal strings' };
   }
   return {
     ok: true,

@@ -12,6 +12,12 @@ import {
   type ProofEnvelope,
 } from '@bolyra/sdk/dist/envelope.js';
 import { VerifyDenial } from './verdict';
+import {
+  decodeUtf8Strict,
+  forEachShallowNumberToken,
+  isExactSafeIntegerToken,
+  isFieldElementString,
+} from './strict';
 
 export interface PointDec {
   x: string;
@@ -84,15 +90,24 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/**
+ * A field element in its one canonical spelling: decimal digits, no sign, no
+ * leading zero, below the BN254 field order (spec §4.4). `BigInt()` alone also
+ * accepts hexadecimal, octal, binary and surrounding whitespace.
+ */
 function isDecString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0;
+  return isFieldElementString(value);
 }
 
 export function isPointDec(value: unknown): value is PointDec {
   return isPlainObject(value) && isDecString(value.x) && isDecString(value.y);
 }
 
-/** base64url → utf8 string, or null when the input is not valid base64url. */
+/**
+ * base64url → string, or null when the input is not valid base64url or the
+ * bytes are not valid UTF-8. A byte order mark is kept, so the JSON parse
+ * rejects it.
+ */
 function base64urlToUtf8(input: string): string | null {
   if (!/^[A-Za-z0-9_-]+={0,2}$/.test(input)) return null;
   const b64 = input.replace(/-/g, '+').replace(/_/g, '/');
@@ -103,10 +118,52 @@ function base64urlToUtf8(input: string): string | null {
     return null;
   }
   const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  return new TextDecoder('utf-8').decode(bytes);
+  return decodeUtf8Strict(bytes);
 }
 
-/** Decode raw-JSON or base64url-JSON transport encoding into a plain object. */
+/** The signed binding expiry and the revealed credential expiry it must equal (spec §4.1). */
+function isExpiryPath(path: readonly string[]): boolean {
+  return (
+    (path.length === 2 && path[0] === 'binding' && path[1] === 'expiry') ||
+    (path.length === 3 && path[0] === 'agent' && path[1] === 'credential' && path[2] === 'expiry')
+  );
+}
+
+/**
+ * `JSON.parse` rounds a number to a double, so `1800000600.000000001` arrives
+ * as the integer `1800000600`. Judge the signed binding expiry and the
+ * corresponding revealed credential expiry on their source text instead: every occurrence must denote an exact safe integer.
+ * This check examines only the two expiry paths above.
+ */
+function assertExactExpiry(jsonText: string): void {
+  forEachShallowNumberToken(jsonText, 3, (path, token) => {
+    if (isExpiryPath(path) && !isExactSafeIntegerToken(token)) {
+      throw new VerifyDenial('invalid_bundle', `${path.join('.')} must be an exact integer`);
+    }
+  });
+}
+
+/**
+ * True when every `binding.expiry` number in a registration body's JSON text
+ * denotes an exact safe integer. Registration parses the body with
+ * `JSON.parse` like a presentation does, so it needs the same source-text
+ * check: otherwise a body could register and then never verify.
+ */
+export function hasExactBindingExpiry(jsonText: string): boolean {
+  let exact = true;
+  forEachShallowNumberToken(jsonText, 2, (path, token) => {
+    if (path.length === 2 && path[0] === 'binding' && path[1] === 'expiry' && !isExactSafeIntegerToken(token)) {
+      exact = false;
+    }
+  });
+  return exact;
+}
+
+/**
+ * Decode raw-JSON or base64url-JSON transport encoding into a plain object.
+ * For a `bvp: 1` bundle the binding and credential expiry members must be exact integers
+ * in the JSON text; other versions are left for the `unsupported_version` check.
+ */
 function decode(bundleString: string): Record<string, unknown> {
   const jsonText = bundleString.trimStart().startsWith('{')
     ? bundleString
@@ -127,6 +184,7 @@ function decode(bundleString: string): Record<string, unknown> {
       got: Array.isArray(parsed) ? 'array' : typeof parsed,
     });
   }
+  if (parsed.bvp === 1) assertExactExpiry(jsonText as string);
   return parsed;
 }
 
@@ -206,7 +264,8 @@ function parseLeaf(raw: unknown): DelegationLeaf | undefined {
     !isDecString(raw.delegatee_scope) ||
     !isDecString(raw.delegatee_commitment) ||
     typeof raw.delegatee_expiry !== 'number' ||
-    !Number.isFinite(raw.delegatee_expiry)
+    !Number.isSafeInteger(raw.delegatee_expiry) ||
+    raw.delegatee_expiry <= 0
   ) {
     throw new VerifyDenial('delegation_invalid', 'delegation leaf has missing or ill-typed fields');
   }
