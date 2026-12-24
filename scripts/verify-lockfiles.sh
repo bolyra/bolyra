@@ -26,7 +26,8 @@ cd "$(dirname "$0")/.."
 # `tsc: not found`. That is a property of `file:` deps under `npm ci`, not a
 # defect in the lockfile, and it cannot be fixed from the lockfile side.
 # Keep this list SHORT and justified: every entry is a manifest whose lockfile
-# nothing verifies.
+# nothing here verifies. One has its own CI job instead: the mandate demo is
+# installed with `npm ci` and run by the `mpp-mandate-demo` job.
 EXCLUDED="
 ./demo
 ./examples/receipt-scoring-kit

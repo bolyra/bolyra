@@ -167,33 +167,81 @@ async function createServer() {
 
 // ─── 3. AGENT: MPP 402 flow + the mandate header ────────────────────────────
 
+/** What a step must return. A denial only counts for its own stated reason. */
+interface Expected {
+  status: number;
+  /** `code` of the problem+json body, for denials. */
+  code?: string;
+  /** Text the problem's `detail` must contain, when the code alone is shared by other refusals. */
+  detailIncludes?: string;
+}
+
+interface CallResult {
+  response: Response;
+  /** Whether the server answered the first request with a 402 payment challenge. */
+  challenged: boolean;
+}
+
 async function payAndCall(
   handler: (request: Request) => Promise<Response>,
   path: string,
+  expected: Expected,
   mandate?: string,
-): Promise<Response> {
+): Promise<CallResult> {
   const headers: Record<string, string> = {};
   if (mandate !== undefined) headers[BOLYRA_AUTHORIZATION_HEADER] = mandate;
 
-  // First request: no payment credential → expect a 402 challenge.
+  // First request: no payment credential.
   const first = await handler(new Request(`https://${AUDIENCE}${path}`, { headers }));
-  if (first.status !== 402) return first;
+
+  // A denial must be the answer to this first request: the gate refuses before
+  // any payment challenge. Hand it back as is, whatever it turned out to be.
+  if (expected.status !== 200) return { response: first, challenged: first.status === 402 };
+
+  // An allowed call is challenged for payment first.
+  if (first.status !== 402) return { response: first, challenged: false };
 
   // Build the mock payment credential from the challenge and retry.
   const challenge = Challenge.fromResponse(first);
   const credential = Credential.from({ challenge, payload: { token: 'demo-payment-token' } });
-  return handler(
+  const response = await handler(
     new Request(`https://${AUDIENCE}${path}`, {
       headers: { ...headers, Authorization: Credential.serialize(credential) },
     }),
   );
+  return { response, challenged: true };
 }
 
-async function describeResponse(label: string, response: Response) {
+/** Steps that did not return what the demo says they return. */
+const failures: string[] = [];
+
+/**
+ * Print the step heading, make the call, then print and check the result.
+ * The heading goes first so the gate's receipt line, which is logged while
+ * the call runs, appears under the step it belongs to.
+ */
+async function runStep(
+  label: string,
+  expected: Expected,
+  call: () => Promise<CallResult>,
+): Promise<void> {
   console.log(`\n➤ ${label}`);
+  const { response, challenged } = await call();
+  const fail = (why: string) => failures.push(`${label}: ${why}`);
+
   console.log(`   HTTP ${response.status}`);
+  if (response.status !== expected.status) {
+    fail(`expected HTTP ${expected.status}, got ${response.status}`);
+  }
+
   const receiptHeader = response.headers.get('Payment-Receipt');
-  if (receiptHeader) {
+
+  if (expected.status === 200) {
+    if (!challenged) fail('allowed without a 402 payment challenge first');
+    if (!receiptHeader) {
+      fail('allowed, but the response carries no Payment-Receipt');
+      return;
+    }
     const receipt = Receipt.deserialize(receiptHeader) as Record<string, unknown>;
     console.log(`   Payment-Receipt: method=${receipt.method} reference=${receipt.reference}`);
     const authz = receipt.bolyraAuthorization as Record<string, unknown> | undefined;
@@ -203,8 +251,31 @@ async function describeResponse(label: string, response: Response) {
           `verifier=${authz.verifier} audience=${authz.audience}`,
       );
     }
-  } else {
-    console.log(`   body: ${await response.text()}`);
+    return;
+  }
+
+  // A denial: no payment may have happened, and the refusal must be the one
+  // this step demonstrates. Any Payment-Receipt header at all, even an empty
+  // or malformed one, is a failure; it is not parsed.
+  if (challenged) fail('the server issued a payment challenge before denying');
+  if (receiptHeader !== null) fail('denied, but the response carries a Payment-Receipt header');
+
+  const body = await response.text();
+  console.log(`   body: ${body}`);
+  let problem: { code?: unknown; detail?: unknown } = {};
+  try {
+    problem = JSON.parse(body) as { code?: unknown; detail?: unknown };
+  } catch {
+    fail('the denial body is not JSON');
+  }
+  if (problem.code !== expected.code) {
+    fail(`expected problem code "${expected.code}", got ${JSON.stringify(problem.code)}`);
+  }
+  if (
+    expected.detailIncludes !== undefined &&
+    !(typeof problem.detail === 'string' && problem.detail.includes(expected.detailIncludes))
+  ) {
+    fail(`expected the detail to name ${expected.detailIncludes}, got ${JSON.stringify(problem.detail)}`);
   }
 }
 
@@ -216,23 +287,35 @@ async function main() {
   const mandate = issueMandateViaCli();
 
   // Allowed: $25 is within the delegated FINANCIAL_SMALL tier.
-  await describeResponse(
-    'GET /api/report ($25) with mandate — within tier',
-    await payAndCall(handler, '/api/report', mandate),
+  const allowed: Expected = { status: 200 };
+  await runStep('GET /api/report ($25) with mandate — within tier', allowed, () =>
+    payAndCall(handler, '/api/report', allowed, mandate),
   );
 
   // Denied: $500 needs FINANCIAL_MEDIUM; the mandate only covers small.
   // The gate denies BEFORE the payment flow proceeds — no challenge, no charge.
-  await describeResponse(
-    'GET /api/bulk-export ($500) with the same mandate — over tier',
-    await payAndCall(handler, '/api/bulk-export', mandate),
+  // `request_mismatch` is also the code for a wrong audience, so the detail
+  // must name the capability the request needed.
+  const overTier: Expected = {
+    status: 403,
+    code: 'request_mismatch',
+    detailIncludes: '"mpp:financial:medium"',
+  };
+  await runStep('GET /api/bulk-export ($500) with the same mandate — over tier', overTier, () =>
+    payAndCall(handler, '/api/bulk-export', overTier, mandate),
   );
 
   // Denied: no mandate presented at all.
-  await describeResponse(
-    'GET /api/report ($25) without a mandate',
-    await payAndCall(handler, '/api/report'),
+  const noMandate: Expected = { status: 401, code: 'missing_authorization' };
+  await runStep('GET /api/report ($25) without a mandate', noMandate, () =>
+    payAndCall(handler, '/api/report', noMandate),
   );
+
+  if (failures.length > 0) {
+    console.error(`\ndemo: FAIL\n${failures.map((f) => `  - ${f}`).join('\n')}`);
+    process.exit(1);
+  }
+  console.log('\ndemo: PASS (allowed within tier, denied over tier, denied without a mandate)');
 }
 
 main().catch((err) => {
