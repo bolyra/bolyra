@@ -510,8 +510,9 @@ build the CLI first:
 
 ```bash
 cd "$(git rev-parse --show-toplevel)/integrations/mpp-payments"   # in a checkout of this repo
-(cd ../cli && npm install && npm run build)   # once: build the CLI the demo calls
-cd examples/mandate-demo && npm install && npm run demo
+(cd ../cli && npm ci && npm run build)   # once: build the CLI the demo calls
+npm ci                                    # once: install and build this package, which the demo links
+cd examples/mandate-demo && npm ci && npm run demo
 ```
 
 ## License

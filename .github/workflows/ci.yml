@@ -936,3 +936,48 @@ jobs:
         run: |
           npm run typecheck
           npm test
+
+  mpp-mandate-demo:
+    name: MPP mandate demo — README path against the in-repo gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+
+      # The demo links @bolyra/mpp from this checkout (file:../..) and shells
+      # out to the built CLI, so both are built first. Its lockfile is excluded
+      # from scripts/verify-lockfiles.sh (file: dependency), so this job is the
+      # only thing that installs it.
+      - name: Build the CLI and the gate the demo uses
+        run: |
+          (cd integrations/cli && npm ci --no-audit --no-fund && npm run build)
+          (cd integrations/mpp-payments && npm ci --no-audit --no-fund)   # `prepare` builds it
+
+      # `npm ci` does not notice when the linked gate changes its mppx peer, so
+      # compare the two directly: the demo must install the exact mppx version
+      # the gate in this checkout declares.
+      - name: Install from the lockfile and check the mppx pairing
+        working-directory: integrations/mpp-payments/examples/mandate-demo
+        run: |
+          npm ci --no-audit --no-fund
+          node -e '
+            const fs = require("fs");
+            const want = JSON.parse(fs.readFileSync("../../package.json", "utf8")).peerDependencies.mppx;
+            const got = JSON.parse(fs.readFileSync("node_modules/mppx/package.json", "utf8")).version;
+            if (want !== got) {
+              console.error(`mandate-demo installs mppx ${got}, but @bolyra/mpp declares peer mppx ${want}`);
+              process.exit(1);
+            }
+            console.log(`mppx ${got} matches the gate peer`);
+          '
+
+      # Exits non-zero unless the three steps return 200 after a payment
+      # challenge, 403 request_mismatch naming mpp:financial:medium, and
+      # 401 missing_authorization, with both denials issued before any challenge.
+      - name: Run the demo
+        working-directory: integrations/mpp-payments/examples/mandate-demo
+        run: npm run demo

@@ -10,7 +10,7 @@
   "dependencies": {
     "@bolyra/mpp": "file:../..",
     "@bolyra/sdk": "^0.6.1",
-    "mppx": ">=0.8.0"
+    "mppx": "0.18.0"
   },
   "devDependencies": {
     "tsx": "^4.19.0",
