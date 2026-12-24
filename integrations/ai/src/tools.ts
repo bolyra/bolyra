@@ -18,14 +18,29 @@ import { encodeBundle, generateNonce, buildDevBundle } from './utils';
  * ```ts
  * import { createBolyraTools } from '@bolyra/ai';
  *
- * const bolyraTools = createBolyraTools({
+ * // Pass the four tool definitions by name. The returned object also carries
+ * // the getLastBundle() / getLastAuthHeader() helpers; spreading all of it
+ * // into `tools` makes AI SDK 4 treat the helpers as tools and throw.
+ * const {
+ *   bolyra_authenticate,
+ *   bolyra_delegate,
+ *   bolyra_check_permissions,
+ *   bolyra_credential_info,
+ * } = createBolyraTools({
  *   credential: agentCredential,
  *   devMode: true,
  * });
  *
  * const result = await generateText({
  *   model: openai('gpt-4o'),
- *   tools: { ...bolyraTools, ...myAppTools },
+ *   tools: {
+ *     bolyra_authenticate,
+ *     bolyra_delegate,
+ *     bolyra_check_permissions,
+ *     bolyra_credential_info,
+ *     ...myAppTools,
+ *   },
+ *   maxSteps: 3,
  *   prompt: 'Authenticate and then read the file',
  * });
  * ```
