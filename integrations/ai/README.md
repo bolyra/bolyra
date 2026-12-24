@@ -12,9 +12,13 @@ npm install @bolyra/ai ai@4 zod@3
 repository's lockfile and tests use. The examples below import
 `@ai-sdk/openai`; with AI SDK 4, install its 1.x line (`@ai-sdk/openai@1`).
 
-- **AI SDK 5 and 6 are not supported by 0.1.0.** The package's peer range
-  (`ai >=3.0.0`) admits them, but the adapter is written against the AI SDK 4
-  `LanguageModelV1` interfaces and does not compile against 5 or 6.
+- **AI SDK 5 and 6 are not supported.** The adapter is written against the
+  AI SDK 4 `LanguageModelV1` interfaces and does not compile against 5 or 6.
+  From 0.1.1 the peer range says so (`ai ^4.3.0`, `zod ^3.25.28`). 0.1.0
+  declared `ai >=3.0.0`, which admitted versions it does not work with.
+  The Zod floor is 3.25.28 because that is what AI SDK 4's schema converter
+  (`zod-to-json-schema`) declares as its own peer; it imports `zod/v3`, which
+  Zod releases before 3.25 do not provide.
 - **Do not force Zod 4 beside AI SDK 4.** AI SDK 4 requires Zod 3; with Zod 4
   forced in, the tool parameter schemas reach the model empty.
 - Zod 3 has an open advisory with no patched 3.x release. See
@@ -102,15 +106,13 @@ const result = await generateText({
 });
 ```
 
-Passing the four tool definitions by name works in published 0.1.0 and in
-the current source.
+Passing the four tool definitions by name works in every release.
 
-In published 0.1.0, spreading the entire return value also copies
-`getLastBundle()` and `getLastAuthHeader()`, causing AI SDK 4 to fail during
-schema conversion.
+In 0.1.0, spreading the entire return value also copies `getLastBundle()`
+and `getLastAuthHeader()`, causing AI SDK 4 to fail during schema conversion.
 
-In the unreleased source, `tools: { ...bolyraTools, ...myAppTools }` works.
-Keep the original `bolyraTools` object to access the helpers. Spread and
+From 0.1.1, `tools: { ...bolyraTools, ...myAppTools }` works. Keep the
+original `bolyraTools` object to access the helpers. Spread and
 `Object.assign` copies contain only the four tool definitions.
 
 `maxSteps` lets the model call a tool and then continue; AI SDK 4 otherwise

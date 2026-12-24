@@ -140,6 +140,35 @@ authorization beyond the operator-signed binding has been demonstrated. Mandates
   hosts.
 - This change leaves the existing `@bolyra/mpp` dependency on main at `^0.7.0`.
 
+## @bolyra/ai 0.1.1 (2026-12-24)
+
+### Fixed
+
+- The object returned by `createBolyraTools()` can be spread into the `tools` option of
+  `generateText()` or `streamText()`, as the README has always shown:
+  `tools: { ...bolyraTools, ...myAppTools }`. In 0.1.0 the `getLastBundle()` and
+  `getLastAuthHeader()` helpers were own enumerable properties, so the spread copied them into the
+  tool set; AI SDK 4 then threw during schema conversion, and the expression did not typecheck. The
+  helpers are now class methods on the returned object (#263).
+
+### Changed
+
+- **Installation restriction.** The peer ranges now state what the adapter works with: `ai` `^4.3.0`
+  (was `>=3.0.0`) and `zod` `^3.25.28` (was `>=3.0.0`). The adapter is written against the AI SDK 4
+  `LanguageModelV1` interfaces and never compiled against AI SDK 5 or 6; AI SDK 4's schema converter
+  needs Zod 3.25.28 or later, and Zod 4 beside AI SDK 4 sends the model empty tool schemas. A project
+  that depends on `@bolyra/ai` `^0.1.0` receives this release automatically, and npm will refuse the
+  install if its `ai` or `zod` is outside these ranges.
+- `Object.keys()`, a spread, and `Object.assign()` copies of the returned object now contain the four
+  tool definitions only. Call the helpers on the original object:
+  `Object.assign({}, bolyraTools).getLastAuthHeader()` still typechecks but throws at runtime.
+  `Object.hasOwn(bolyraTools, 'getLastBundle')` is now `false`; `'getLastBundle' in bolyraTools` is
+  still `true`.
+- New exported type `BolyraToolAccessors`.
+
+0.1.0 was published manually and has no provenance attestation; 0.1.1 is the first `@bolyra/ai`
+release through the tag-triggered workflow.
+
 ## @bolyra/mpp 0.8.1 (2026-12-24)
 
 ### Fixed
