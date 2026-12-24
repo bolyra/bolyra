@@ -102,11 +102,16 @@ const result = await generateText({
 });
 ```
 
-In 0.1.0, `createBolyraTools()` also returns two enumerable helpers,
-`getLastBundle()` and `getLastAuthHeader()`. Pass only the four tool
-definitions shown above. Spreading the entire return value into `tools`
-causes AI SDK 4 to interpret the helpers as tool definitions and fail during
+Passing the four tool definitions by name works in published 0.1.0 and in
+the current source.
+
+In published 0.1.0, spreading the entire return value also copies
+`getLastBundle()` and `getLastAuthHeader()`, causing AI SDK 4 to fail during
 schema conversion.
+
+In the unreleased source, `tools: { ...bolyraTools, ...myAppTools }` works.
+Keep the original `bolyraTools` object to access the helpers. Spread and
+`Object.assign` copies contain only the four tool definitions.
 
 `maxSteps` lets the model call a tool and then continue; AI SDK 4 otherwise
 stops after one generation.

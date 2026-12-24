@@ -8,8 +8,25 @@
 
 import { tool } from 'ai';
 import { z } from 'zod';
+import type { BolyraProofBundle } from '@bolyra/mcp';
 import type { BolyraToolsConfig } from './types';
 import { encodeBundle, generateNonce, buildDevBundle } from './utils';
+
+/**
+ * Helpers carried by the object createBolyraTools() returns.
+ *
+ * They are declared as class methods on purpose. Methods sit on the prototype,
+ * so `{ ...bolyraTools }` copies only the tool definitions at runtime, and
+ * TypeScript leaves class methods out of a spread type, so the same expression
+ * typechecks as a tool set. As own properties (0.1.0) they were copied into
+ * `tools`, and AI SDK 4 threw while treating them as tool definitions.
+ */
+export abstract class BolyraToolAccessors {
+  /** Retrieve the last proof bundle for programmatic use. */
+  abstract getLastBundle(): BolyraProofBundle | null;
+  /** Retrieve the last Authorization header for programmatic use. */
+  abstract getLastAuthHeader(): string | null;
+}
 
 /**
  * Create Vercel AI SDK tools for Bolyra auth operations.
@@ -18,31 +35,20 @@ import { encodeBundle, generateNonce, buildDevBundle } from './utils';
  * ```ts
  * import { createBolyraTools } from '@bolyra/ai';
  *
- * // Pass the four tool definitions by name. The returned object also carries
- * // the getLastBundle() / getLastAuthHeader() helpers; spreading all of it
- * // into `tools` makes AI SDK 4 treat the helpers as tools and throw.
- * const {
- *   bolyra_authenticate,
- *   bolyra_delegate,
- *   bolyra_check_permissions,
- *   bolyra_credential_info,
- * } = createBolyraTools({
+ * const bolyraTools = createBolyraTools({
  *   credential: agentCredential,
  *   devMode: true,
  * });
  *
  * const result = await generateText({
  *   model: openai('gpt-4o'),
- *   tools: {
- *     bolyra_authenticate,
- *     bolyra_delegate,
- *     bolyra_check_permissions,
- *     bolyra_credential_info,
- *     ...myAppTools,
- *   },
+ *   tools: { ...bolyraTools, ...myAppTools },
  *   maxSteps: 3,
  *   prompt: 'Authenticate and then read the file',
  * });
+ *
+ * // The helpers live on the returned object and are not part of the spread.
+ * const header = bolyraTools.getLastAuthHeader();
  * ```
  */
 export function createBolyraTools(config: BolyraToolsConfig) {
@@ -56,13 +62,19 @@ export function createBolyraTools(config: BolyraToolsConfig) {
   }
 
   // C2: Internal bundle store — never expose raw bundles to LLM tool output
-  let _lastBundle: import('@bolyra/mcp').BolyraProofBundle | null = null;
+  let _lastBundle: BolyraProofBundle | null = null;
   let _lastAuthHeader: string | null = null;
 
-  /** Retrieve the last proof bundle for programmatic use. */
-  const getLastBundle = () => _lastBundle;
-  /** Retrieve the last Authorization header for programmatic use. */
-  const getLastAuthHeader = () => _lastAuthHeader;
+  // The methods read the closure, never `this`, so they keep working when
+  // detached (`const { getLastAuthHeader } = bolyraTools`).
+  class Accessors extends BolyraToolAccessors {
+    getLastBundle(): BolyraProofBundle | null {
+      return _lastBundle;
+    }
+    getLastAuthHeader(): string | null {
+      return _lastAuthHeader;
+    }
+  }
 
   const tools = {
     /**
@@ -274,6 +286,7 @@ export function createBolyraTools(config: BolyraToolsConfig) {
     }),
   };
 
-  // Attach accessors so callers can retrieve the bundle programmatically
-  return Object.assign(tools, { getLastBundle, getLastAuthHeader });
+  // Tools are own enumerable properties; the accessors stay on the prototype.
+  const result: BolyraToolAccessors & typeof tools = Object.assign(new Accessors(), tools);
+  return result;
 }

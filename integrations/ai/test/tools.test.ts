@@ -29,8 +29,8 @@ describe('createBolyraTools', () => {
     expect(Object.keys(tools)).toEqual(
       expect.arrayContaining([...toolNames]),
     );
-    // 4 tools + getLastBundle + getLastAuthHeader
-    expect(Object.keys(tools)).toHaveLength(6);
+    // Only the 4 tools enumerate; the accessors live on the prototype.
+    expect(Object.keys(tools)).toHaveLength(4);
     expect(typeof tools.getLastBundle).toBe('function');
     expect(typeof tools.getLastAuthHeader).toBe('function');
   });
