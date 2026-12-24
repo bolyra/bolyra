@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Gating X's MCP Server with Per-Tool ZKP Authorization — Bolyra</title>
-  <meta name="description" content="Demo: wrapping a mock X-style MCP server with Bolyra Shield for per-tool agent authorization. Three scenarios with dev-mode proofs: attacker blocked, full agent authorized, delegated agent scoped to read-only.">
-  <meta property="og:title" content="Gating X's MCP Server with Per-Tool ZKP Authorization — Bolyra">
-  <meta property="og:description" content="Demo: Bolyra Shield wraps a mock X-style MCP server. Three scenarios with dev-mode proofs: attacker blocked, full agent authorized, delegated agent scoped to read-only.">
+  <title>Per-Tool Authorization for a Mock X MCP Server with Bolyra Shield — Bolyra</title>
+  <meta name="description" content="Bolyra Shield applies per-tool policies to a mock X MCP server. Calls without a proof bundle fail. With mock proofs, the full-permission agent passes all three checks and the read-only delegate passes only the search.">
+  <meta property="og:title" content="Per-Tool Authorization for a Mock X MCP Server with Bolyra Shield — Bolyra">
+  <meta property="og:description" content="Bolyra Shield applies per-tool policies to a mock X MCP server. Calls without a proof bundle fail. With mock proofs, the full-permission agent passes all three checks and the read-only delegate passes only the search.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://bolyra.ai/blog-6">
+  <link rel="canonical" href="https://bolyra.ai/blog-6">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230a0a0a'/%3E%3Ctext x='32' y='44' font-family='-apple-system,BlinkMacSystemFont,sans-serif' font-size='38' font-weight='700' text-anchor='middle' fill='%236366f1'%3EB%3C/text%3E%3C/svg%3E">
   <script defer data-domain="bolyra.ai" src="https://plausible.io/js/script.js"></script>
   <style>
@@ -25,8 +26,8 @@
       background: var(--bg); color: var(--text); line-height: 1.7;
       -webkit-font-smoothing: antialiased;
     }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { color: var(--accent-hover); }
+    a { color: var(--accent-hover); text-decoration: none; }
+    a:hover { color: #a5b4fc; }
     .container { max-width: var(--max-width); margin: 0 auto; padding: 0 24px; }
     nav {
       position: fixed; top: 0; left: 0; right: 0; z-index: 100;
@@ -37,7 +38,7 @@
       display: flex; align-items: center; justify-content: space-between; height: 56px;
     }
     .logo { font-size: 1.3rem; font-weight: 700; color: var(--accent); }
-    article { padding: 100px 0 80px; }
+    article.container { padding: 100px 24px 80px; }
     article h1 {
       font-size: 2.2rem; font-weight: 800; line-height: 1.2;
       margin-bottom: 12px;
@@ -67,7 +68,8 @@
       color: var(--text-muted);
     }
     .diagram .highlight { color: var(--green); font-weight: 700; }
-    .diagram .label { color: var(--accent); }
+    .diagram .label { color: var(--accent-hover); }
+    article p a { text-decoration: underline; text-underline-offset: 0.15em; }
     .diagram .red { color: var(--red); font-weight: 700; }
     .table-wrap { overflow-x: auto; margin-bottom: 24px; }
     table {
@@ -88,11 +90,11 @@
       border-radius: 12px; padding: 32px; margin-top: 48px; text-align: center;
     }
     .cta-box a {
-      display: inline-block; background: var(--accent); color: #fff;
+      display: inline-block; background: #4f46e5; color: #fff;
       padding: 12px 28px; border-radius: 8px; font-weight: 600;
       margin-top: 12px; transition: background 0.2s;
     }
-    .cta-box a:hover { background: var(--accent-hover); color: #fff; }
+    .cta-box a:hover { background: #4338ca; color: #fff; }
     footer {
       border-top: 1px solid var(--border); padding: 32px 0;
       color: var(--text-muted); font-size: 0.85rem; text-align: center;
@@ -106,29 +108,31 @@
   </div></nav>
 
   <article class="container">
-    <h1>Gating X's MCP Server with Per-Tool ZKP Authorization</h1>
-    <p class="meta">June 30, 2026 &middot; Viswanadha Pratap Kondoju</p>
+    <h1>Per-Tool Authorization for a Mock X MCP Server with Bolyra Shield</h1>
+    <p class="meta">June 30, 2026 &middot; Updated December 24, 2026 &middot; Viswanadha Pratap Kondoju</p>
 
-    <p>X shipped an <a href="https://docs.x.com/tools/mcp">MCP server</a>. Agents can now search posts, manage bookmarks, and publish articles on behalf of users. OAuth tells X who the user is. Nothing in the MCP protocol tells X what the agent is allowed to do.</p>
+    <p>X ships an <a href="https://docs.x.com/tools/mcp">MCP server</a> whose tools search posts, manage bookmarks and publish articles. We wrapped a local mock server modeled on those capabilities with <a href="https://github.com/bolyra/bolyra/tree/main/integrations/shield">Bolyra Shield</a> and ran three authorization scenarios using mock proofs. The demo makes no request to X and needs no X credentials.</p>
 
-    <p>We built a demo wrapping X's <code>xurl mcp</code> stdio bridge with <a href="https://github.com/bolyra/bolyra/tree/main/integrations/shield">Bolyra Shield</a> and ran three scenarios against a mock server that simulates X's MCP tool surface. The demo uses dev mode (mock ZKP proofs) to show the authorization flow without requiring circuit artifacts or X API credentials.</p>
+    <p style="color: var(--text-muted); font-size: 0.9rem;"><em>Correction, December 24, 2026. The original post described the mock setup but also incorrectly said the demo wrapped X's <code>xurl mcp</code> bridge and overstated what Shield verifies. The demo has always used a local mock server and mock proofs.</em></p>
 
-    <h2>The gap</h2>
+    <h2>The question</h2>
 
-    <p>X's MCP server uses OAuth 2.0 PKCE for user authentication. Once an agent has a user's OAuth token, it can call any tool the token's scopes allow. There is no per-tool authorization layer. A social media reading agent and a publishing agent present the same bearer token. From X's perspective, they are identical.</p>
+    <p>X supports OAuth scopes and a server-enforced read-only MCP connection: adding <code>?read_only=true</code> to the server URL removes the write tools, even when the token carries write scopes. That covers the split between reading and writing.</p>
 
-    <p>This matters because X's MCP tool surface includes both read operations (search, user lookup, bookmarks) and write operations (publish articles, modify bookmarks). An agent that should only read your timeline can also publish articles under your name if it has the same OAuth token.</p>
+    <p>Applications may still need finer-grained policies for agents that share one integration. For example, one agent could be allowed to search and manage bookmarks while another can also publish articles. This demo illustrates how a local proxy can express those distinctions using delegated permission masks.</p>
 
     <h2>What we built</h2>
 
-    <p><code>@bolyra/shield</code> is a stdio proxy that sits between the MCP client and the MCP server. It intercepts every <code>tools/call</code> request, verifies a ZKP proof bundle, checks per-tool permission policies, and either forwards the call or rejects it with a JSON-RPC error.</p>
+    <p><code>@bolyra/shield</code> is a stdio proxy that sits between an MCP client and an MCP server. It intercepts individual <code>tools/call</code> messages on its stdio connection. The client supplies a proof bundle in <code>params._meta.bolyra</code>. Shield checks the bundle, tracks previously seen nonces in memory, applies the configured tool policy, and either forwards the call or rejects it with a JSON-RPC error.</p>
+
+    <p>This demo uses mock verification (<code>devMode</code>). The underlying Bolyra SDK and MCP middleware support Groth16 verification, but Shield 0.2.0 does not yet expose the credential resolver that production verification requires. Turning <code>devMode</code> off does not give you a working production path through Shield today.</p>
 
     <div class="diagram">
-      <span class="label">Agent</span> &larr;stdin/stdout&rarr; <span class="highlight">@bolyra/shield</span> &larr;stdin/stdout&rarr; <span class="label">xurl mcp</span><br><br>
-      verifyBundle() &middot; checkToolPolicy() &middot; rejectReplay() &middot; defaultDeny()
+      <span class="label">Demo client</span> &larr;stdin/stdout&rarr; <span class="highlight">@bolyra/shield</span> &larr;stdin/stdout&rarr; <span class="label">mock-x-server.ts</span><br><br>
+      verifyBundle() &middot; nonceStore.markIfFresh() &middot; defaultDeny &middot; checkToolPolicy()
     </div>
 
-    <p>Shield does not replace OAuth. It adds a cryptographic authorization layer on top. OAuth says "this agent acts as you." Bolyra says "this agent can only do these specific things as you, and here is the proof it stayed in bounds."</p>
+    <p>Shield does not replace OAuth. It applies policy to calls routed through it and logs its allow or deny decisions. In this demo, those decisions use mock permission claims. The logs are unsigned and do not establish what happened outside the proxy or whether an authorized operation completed. An agent that holds usable credentials for the upstream service can still call it directly.</p>
 
     <h2>Three scenarios</h2>
 
@@ -188,9 +192,11 @@
       </tbody>
     </table></div>
 
-    <p style="color: var(--text-muted); font-size: 0.85rem;"><em>Tool names in this demo are mock placeholders for X MCP capability categories. X's docs describe capability areas but do not publish exact tool names. Real <code>xurl</code> tool names may differ.</em></p>
+    <p style="color: var(--text-muted); font-size: 0.85rem;"><em>These are mock tool names and simplified schemas. X's actual MCP tool names and operations differ, including separate article-drafting and publishing capabilities. Discover the available tools from the target server before defining a policy.</em></p>
 
-    <p>Scenario 3 is the interesting one. A human delegates to an agent with <code>READ_DATA</code> only (permission bit 0). In production, the delegation circuit enforces one-way scope narrowing in a real ZK proof and the proof bundle cryptographically binds the narrowed scope. In this demo (dev mode), Shield walks the delegation chain shape and checks the permission bitmask without real cryptographic verification. The agent can search posts but cannot modify bookmarks (<code>WRITE_DATA</code>, bit 1) or publish articles (<code>SIGN_ON_BEHALF</code>, bit 5).</p>
+    <p>Scenario 3 is the interesting one. It simulates a full-permission root agent delegating <code>READ_DATA</code> (permission bit 0) to a second agent in one hop. Shield reads the delegated scope from the mock bundle and checks it against the tool policy. Bolyra's separate Groth16 delegation circuit enforces scope narrowing cryptographically; this demo does not run it.</p>
+
+    <p>The delegated agent can search posts. Modifying bookmarks requires <code>WRITE_DATA</code> (bit 1), while publishing an article requires both <code>WRITE_DATA</code> and <code>SIGN_ON_BEHALF</code> (bits 1 and 5, mask 34).</p>
 
     <h2>Tool permission mapping</h2>
 
@@ -205,13 +211,15 @@
       </tbody>
     </table></div>
 
-    <p>Each tool requires a specific combination of permission bits. <code>SIGN_ON_BEHALF</code> (bit 5) does not imply <code>WRITE_DATA</code> (bit 1). Publishing articles requires both bits set (bitmask 34). An agent with only <code>WRITE_DATA</code> can manage bookmarks but cannot publish articles. The policy is defined in <code>shield.yaml</code>, not hardcoded.</p>
+    <p>Each tool requires a specific combination of permission bits. <code>SIGN_ON_BEHALF</code> (bit 5) does not imply <code>WRITE_DATA</code> (bit 1). Publishing articles requires both bits set (bitmask 34). An agent with only <code>WRITE_DATA</code> can add and remove bookmarks. Listing bookmarks requires <code>READ_DATA</code>. Publishing requires both <code>WRITE_DATA</code> and <code>SIGN_ON_BEHALF</code>. The policy is defined in <code>shield.yaml</code>, not hardcoded.</p>
 
     <h2>Default deny</h2>
 
-    <p>We shipped a new Shield feature for this demo: <code>defaultDeny</code>. When enabled, any <code>tools/call</code> for a tool name not listed in the policy map is rejected, even if the agent has a valid proof. This closes the gap where X adds a new tool (say, <code>delete_post</code>) and existing Shield configs would silently allow it through because no policy entry exists.</p>
+    <p>The demo enables Shield's <code>defaultDeny</code> option. For individual <code>tools/call</code> requests that pass the bundle check, Shield rejects unlisted tools when this option is enabled and forwards them when it is disabled. Shield's own tests cover both settings. With it enabled, operators approve tools explicitly as a server's capabilities change.</p>
 
-<pre><code># shield.yaml
+    <p>The following excerpt shows the three tools exercised by the demo. The checked-in <code>shield.yaml</code> defines seven tools in total, along with nonce and receipt settings. Use the checked-in file when running the example.</p>
+
+<pre><code># shield.yaml (abbreviated demo configuration)
 devMode: true
 defaultDeny: true    # Reject tools not listed below
 
@@ -225,22 +233,24 @@ tools:
 
     <h2>Run it yourself</h2>
 
+    <p>Requires Git, Bash, Node.js 20 or newer, npm and access to the npm registry on first run. The script installs its pinned dependencies automatically. No repository-wide build, circuit artifacts or X credentials are required.</p>
+
 <pre><code>git clone https://github.com/bolyra/bolyra.git
 cd bolyra/examples/x-mcp-demo
 bash run-demo.sh</code></pre>
 
     <p>No X API credentials needed. The demo uses a mock server that simulates X's MCP tools and runs in dev mode with mock ZKP proofs (no circuit artifacts or trusted setup required). It is a mock-only demonstration: its <code>shield.yaml</code> enables dev mode and is not a configuration for the real X API.</p>
 
-    <h2>What this means</h2>
+    <h2>What this shows, and what it does not</h2>
 
-    <p>X's MCP server is one of the first major platform APIs to adopt MCP natively. As more platforms ship MCP endpoints, the agent authorization gap becomes a product category. OAuth handles user identity. MCP handles tool discovery and invocation. Nothing handles per-tool agent authorization.</p>
+    <p>The demo shows a local stdio proxy applying per-tool permission policies, blocking calls without a proof bundle and rejecting writes from a read-only delegate. The policy is a YAML file, and the server behind the proxy is unchanged. The same approach can be applied to other compatible stdio MCP servers.</p>
 
-    <p>Bolyra Shield fills that gap with a single process that sits in front of any stdio MCP server. No changes to X's server. No changes to the MCP protocol. The authorization policy is a YAML file. The proofs are cryptographic.</p>
+    <p>It does not show a production deployment. The proofs are mock proofs, the server is a mock, the decision logs are unsigned, and Shield 0.2.0 has no production verification path yet.</p>
 
     <p style="margin-top: 32px; text-align: center;"><a href="/blog-5">&larr; Previous: How Bolyra Agent Credentials Are Issued, Registered, Revoked, and Rotated</a></p>
 
     <div class="cta-box">
-      <p>Clone the demo and see per-tool ZKP authorization on X's MCP tools.</p>
+      <p>Clone the demo to see how Shield applies different permission policies to simulated X tools.</p>
       <a href="https://github.com/bolyra/bolyra/tree/main/examples/x-mcp-demo">View Demo on GitHub</a>
     </div>
 

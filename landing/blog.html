@@ -69,9 +69,9 @@
     <p class="subtitle">Technical writing about MCP authentication, agent identity, and production auth.</p>
 
     <a href="/blog-6" class="post-card">
-      <h2>Gating X's MCP Server with Per-Tool ZKP Authorization</h2>
+      <h2>Per-Tool Authorization for a Mock X MCP Server with Bolyra Shield</h2>
       <p class="date">June 30, 2026</p>
-      <p class="excerpt">X shipped an MCP server. OAuth says who the user is — nothing says what the agent can do. We wrapped xurl MCP with Bolyra Shield and ran three scenarios: attacker blocked, full agent authorized, delegated agent scoped to read-only.</p>
+      <p class="excerpt">We tested Bolyra Shield against a local mock X MCP server. Shield blocked both calls without proof. With mock proofs, the full-permission agent could search, bookmark and publish. The read-only delegate could search but could neither bookmark nor publish.</p>
       <span class="read-more">Read post &rarr;</span>
     </a>
 

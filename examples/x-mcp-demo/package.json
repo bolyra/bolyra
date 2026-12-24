@@ -2,7 +2,7 @@
   "name": "@bolyra/x-mcp-demo",
   "version": "0.1.0",
   "private": true,
-  "description": "Demo: Bolyra Shield wrapping X's xurl MCP with per-tool ZKP authorization.",
+  "description": "Bolyra Shield applies per-tool permission policies to a local mock X MCP server using mock proofs.",
   "scripts": {
     "demo": "bash run-demo.sh",
     "demo:attacker": "tsx src/attacker-client.ts",
