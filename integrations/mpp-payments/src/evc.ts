@@ -21,6 +21,7 @@ import {
   type Verdict,
   type VerifierRequest,
 } from './types';
+import { decodeUtf8Strict } from './strict';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_STDOUT_BYTES = 1024 * 1024; // 1 MiB, spec §6
@@ -109,8 +110,17 @@ export function validateVerdict(value: unknown): Verdict | null {
   return null;
 }
 
-/** Parse verifier output as exactly one JSON object, else `null`. */
-function parseSingleVerdict(text: string): Verdict | null {
+/**
+ * Parse a verifier's stdout as exactly one JSON object (spec §5.2), else
+ * `null`. The bytes must be valid UTF-8 and must be the object itself: the
+ * only byte allowed around it is ONE trailing line feed. Nothing is trimmed,
+ * so other whitespace, a byte order mark, or a second value fails closed.
+ */
+function parseSingleVerdict(bytes: Uint8Array): Verdict | null {
+  const decoded = decodeUtf8Strict(bytes);
+  if (decoded === null) return null;
+  const text = decoded.endsWith('\n') ? decoded.slice(0, -1) : decoded;
+  if (!text.startsWith('{') || !text.endsWith('}')) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -182,7 +192,7 @@ export function runCommandVerifier(
         settle(deny('internal_error', `verifier died with signal ${signal}`));
         return;
       }
-      const verdict = parseSingleVerdict(Buffer.concat(chunks).toString('utf8').trim());
+      const verdict = parseSingleVerdict(Buffer.concat(chunks));
       if (verdict === null) {
         settle(deny('internal_error', 'verifier produced no valid verdict'));
         return;
@@ -206,12 +216,15 @@ export function runCommandVerifier(
   });
 }
 
-/** Read a response body as text, failing closed past `maxBytes`. */
+/**
+ * Read a response body as text, failing closed (`null`) past `maxBytes` or
+ * when the bytes are not valid UTF-8.
+ */
 async function readBodyCapped(response: Response, maxBytes: number): Promise<string | null> {
   const reader = response.body?.getReader();
   if (!reader) {
-    const text = await response.text();
-    return new TextEncoder().encode(text).byteLength > maxBytes ? null : text;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return bytes.byteLength > maxBytes ? null : decodeUtf8Strict(bytes);
   }
   const chunks: Uint8Array[] = [];
   let received = 0;
@@ -225,7 +238,7 @@ async function readBodyCapped(response: Response, maxBytes: number): Promise<str
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return decodeUtf8Strict(Buffer.concat(chunks));
 }
 
 /** The hosted verifier's verify route, appended to a bare-origin `url`. */
@@ -343,7 +356,9 @@ export async function callUrlVerifierWithEvidence(
     }
     const text = await readBodyCapped(response, maxBodyBytes);
     if (text === null) {
-      return withVerdict(deny('internal_error', 'verifier endpoint response exceeded the body cap'));
+      return withVerdict(
+        deny('internal_error', 'verifier endpoint response exceeded the body cap or is not valid UTF-8'),
+      );
     }
     let body: unknown;
     try {

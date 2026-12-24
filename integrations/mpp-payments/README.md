@@ -22,7 +22,7 @@ One line: **MPP moves the money; Bolyra proves the mandate.**
 ## Install
 
 ```bash
-npm install --save-exact @bolyra/mpp@0.8.0 mppx@0.18.0
+npm install --save-exact @bolyra/mpp@0.8.1 mppx@0.18.0
 ```
 
 `mppx` is an optional peer dependency — this package never imports it at
@@ -43,7 +43,9 @@ npm install --save-exact @bolyra/mpp@0.7.0 mppx@0.8.13 viem@2.57.15
 ```
 
 The lifecycle and denial semantics under "Three stages, three hooks" below
-describe 0.8.0 and do not apply to 0.7.0.
+describe 0.8.x and do not apply to 0.7.0. 0.7.0 also lacks the stricter
+verifier-output and bundle parsing added in 0.8.1 (see the changelog); it
+gets no patch release, so strict parsing needs 0.8.1 with mppx 0.18.0.
 
 **Do not override the peer pin** (`--force`, `--legacy-peer-deps`, or an
 `overrides` entry). mppx added `validate` and `broadcast` server hooks in
@@ -51,15 +53,15 @@ describe 0.8.0 and do not apply to 0.7.0.
 0.7.0 still denies at the HTTP preflight stage before a protected action,
 but standalone credential calls can proceed without a Bolyra authorization
 decision. Nothing checks the pairing at runtime. The supported pairs
-(0.8.0 with mppx 0.18.0, 0.7.0 with mppx 0.8.13) are unaffected.
+(0.8.x with mppx 0.18.0, 0.7.0 with mppx 0.8.13) are unaffected.
 
 ### Supported versions
 
 | | Version |
 |---|---|
-| `@bolyra/mpp` 0.8.0 | `mppx` exactly 0.18.0 |
+| `@bolyra/mpp` 0.8.x (current: 0.8.1) | `mppx` exactly 0.18.0 |
 | `@bolyra/mpp` 0.7.0 | `mppx` exactly 0.8.13, with `viem` `>=2.54.0 <=2.57.15` |
-| `@bolyra/cli` | Published 0.9.0 depends on `@bolyra/mpp` `^0.4.0`. The repository CLI depends on `^0.7.0`. Neither range includes 0.8.0. |
+| `@bolyra/cli` | Published 0.9.0 depends on `@bolyra/mpp` `^0.4.0`. The repository CLI depends on `^0.7.0`. Neither range includes 0.8.x. |
 | Node | `>=20` (`engines`; 18 dropped in 0.7.0); CI runs Node 20, release validation Node 22; Node 24 is exercised only locally |
 
 ### Spend mandates authorize a TIER, not an amount

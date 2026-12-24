@@ -54,6 +54,7 @@ import {
 } from '@bolyra/sdk';
 import { canonicalize } from '@bolyra/receipts';
 import { parseBundle, type BindingClaim, type ParsedBundle } from './bundle';
+import { isFieldElementString } from './strict';
 import { requiredPermissionBits } from './tiers';
 import {
   allow,
@@ -118,13 +119,16 @@ function loadTrustedOperators(operators: OperatorKey[]): Set<string> {
   return set;
 }
 
-/** BigInt a decimal string field, failing closed as `invalid_bundle`. */
+/**
+ * BigInt a canonical decimal field element, failing closed as
+ * `invalid_bundle`. `BigInt()` alone would also accept hexadecimal, octal,
+ * binary and padded spellings of the same number (spec §4.4: decimal strings).
+ */
 function fieldElement(value: string, label: string): bigint {
-  try {
-    return BigInt(value);
-  } catch {
+  if (!isFieldElementString(value)) {
     throw new VerifyDenial('invalid_bundle', `${label} is not a decimal field element`);
   }
+  return BigInt(value);
 }
 
 /**
