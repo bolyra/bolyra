@@ -18,6 +18,12 @@
 
 import { validateEnvelope, type ProofEnvelope } from '@bolyra/sdk';
 import { VerifyDenial } from './verdict';
+import {
+  decodeUtf8Strict,
+  forEachShallowNumberToken,
+  isExactSafeIntegerToken,
+  isFieldElementString,
+} from './strict';
 
 /** Ed25519/BabyJubjub-style point with decimal-string coordinates. */
 export interface PointDec {
@@ -100,37 +106,69 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Is `value` a non-empty decimal string (structural check only)? */
+/**
+ * Is `value` a field element in its one canonical spelling: decimal digits,
+ * no sign, no leading zero, below the BN254 field order (spec §4.4)? Later
+ * modules pass these strings to `BigInt()`, which on its own also accepts
+ * hexadecimal, octal, binary and surrounding whitespace.
+ */
 function isDecString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0;
+  return isFieldElementString(value);
 }
 
-/** A finite, integral point coordinate pair with decimal-string members. */
+/** A point whose two coordinates are canonical field-element strings. */
 function isPointDec(value: unknown): value is PointDec {
   return isPlainObject(value) && isDecString(value.x) && isDecString(value.y);
+}
+
+/** The signed binding expiry and the revealed credential expiry it must equal (spec §4.1). */
+function isExpiryPath(path: readonly string[]): boolean {
+  return (
+    (path.length === 2 && path[0] === 'binding' && path[1] === 'expiry') ||
+    (path.length === 3 && path[0] === 'agent' && path[1] === 'credential' && path[2] === 'expiry')
+  );
+}
+
+/**
+ * `JSON.parse` rounds a number to a double, so `1800000600.000000001` arrives
+ * as the integer `1800000600`. Judge the signed binding expiry and the
+ * corresponding revealed credential expiry on their source text instead: every occurrence must denote an exact safe integer.
+ * This check examines only the two expiry paths above.
+ */
+function assertExactExpiry(jsonText: string): void {
+  forEachShallowNumberToken(jsonText, 3, (path, token) => {
+    if (isExpiryPath(path) && !isExactSafeIntegerToken(token)) {
+      throw new VerifyDenial('invalid_bundle', `${path.join('.')} must be an exact integer`);
+    }
+  });
 }
 
 /**
  * Decode the transport encoding into a plain object.
  *
  * If the (left-trimmed) input starts with `{` it is treated as raw JSON;
- * otherwise it is base64url-decoded and then JSON-parsed. Anything that fails
- * to decode, fails to parse, or does not yield a plain object is an
- * `invalid_bundle` denial.
+ * otherwise it is base64url-decoded, decoded as strict UTF-8 and then
+ * JSON-parsed. Anything that fails to decode, is not valid UTF-8, fails to
+ * parse, or does not yield a plain object is an `invalid_bundle` denial. For a
+ * `bvp: 1` bundle the binding and credential expiry members must also be exact integers
+ * in the JSON text (see `assertExactExpiry`); other versions are left for the
+ * caller's `unsupported_version` check.
  */
 function decode(bundleString: string): Record<string, unknown> {
-  let jsonText: string;
+  let jsonText: string | null;
   if (bundleString.trimStart().startsWith('{')) {
     jsonText = bundleString;
   } else {
-    // base64url -> utf8. Buffer is lenient, so re-encode and compare to reject
-    // input that is not valid base64url (e.g. contains stray characters).
-    const buf = Buffer.from(bundleString, 'base64url');
-    jsonText = buf.toString('utf8');
+    // base64url -> strict UTF-8. `Buffer.toString('utf8')` would replace an
+    // invalid byte with U+FFFD and drop nothing else; a bundle that is not
+    // valid UTF-8 is refused instead, and a byte order mark is kept so the
+    // JSON parse below rejects it.
+    jsonText = decodeUtf8Strict(Buffer.from(bundleString, 'base64url'));
   }
 
   let parsed: unknown;
   try {
+    if (jsonText === null) throw new Error('not valid UTF-8');
     parsed = JSON.parse(jsonText);
   } catch {
     throw new VerifyDenial('invalid_bundle', 'bundle is not decodable JSON', {
@@ -143,6 +181,7 @@ function decode(bundleString: string): Record<string, unknown> {
       got: Array.isArray(parsed) ? 'array' : typeof parsed,
     });
   }
+  if (parsed.bvp === 1) assertExactExpiry(jsonText as string);
   return parsed;
 }
 
@@ -229,7 +268,8 @@ function parseLeaf(raw: unknown): DelegationLeaf | undefined {
     !isDecString(raw.delegatee_scope) ||
     !isDecString(raw.delegatee_commitment) ||
     typeof raw.delegatee_expiry !== 'number' ||
-    !Number.isFinite(raw.delegatee_expiry)
+    !Number.isSafeInteger(raw.delegatee_expiry) ||
+    raw.delegatee_expiry <= 0
   ) {
     throw new VerifyDenial('delegation_invalid', 'delegation leaf has missing or ill-typed fields');
   }

@@ -283,13 +283,19 @@ describe('registration checks, in order', () => {
     expect((await getCredential(F.valid2.credential_id)).status).toBe(404);
   });
 
-  it('a non-canonical spelling of the operator key is the SAME credential (idempotent 200), never a second id', async () => {
+  it('a non-canonical spelling of the operator key is refused (400), never a second id', async () => {
     const first = await body(await postRegister(F.valid.body));
     const spelled = structuredClone(F.valid.body) as { operator_pubkey: { x: string; y: string } };
     spelled.operator_pubkey.x = `000${spelled.operator_pubkey.x}`;
     const again = await postRegister(spelled);
-    expect(again.status).toBe(200);
-    expect((await body(again)).credential_id).toBe(first.credential_id);
+    expect(again.status).toBe(400);
+    const refused = await body(again);
+    expect(refused.error).toBe('malformed_input');
+    expect(refused.credential_id).toBeUndefined();
+    // The canonical spelling is still the one credential it always was.
+    const canonical = await postRegister(F.valid.body);
+    expect(canonical.status).toBe(200);
+    expect((await body(canonical)).credential_id).toBe(first.credential_id);
   });
 
   it('tampered binding → 400 binding_signature_invalid', async () => {
