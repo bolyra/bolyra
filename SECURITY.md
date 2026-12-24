@@ -139,7 +139,7 @@ auditors can independently confirm our reasoning.
 - **`ai` (Vercel AI SDK) `< 5.0.52` (GHSA-rwvc-j5jr-mgvh) in
   `integrations/ai/`.** Low severity (file-upload whitelist bypass in the AI
   SDK's file handling). `ai` is a devDependency (tests) and a peerDependency
-  (`>=3.0.0`) of `@bolyra/ai` — it does not ship in the published package,
+  (`^4.3.0` from 0.1.1; `>=3.0.0` in 0.1.0) of `@bolyra/ai` — it does not ship in the published package,
   and consumers resolve their own `ai` version. The fix requires the
   `ai` v4 → v5 major migration (`LanguageModelV1` → `V2` breaking API
   change), which is tracked as a separate feature change rather than a
@@ -148,7 +148,7 @@ auditors can independently confirm our reasoning.
 
 - **`zod` `<4.6.6` ([GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5))
   in `integrations/ai/` — Dependabot #919.** High severity (memory exhaustion
-  during array validation). `@bolyra/ai` 0.1.0 defines four tool parameter
+  during array validation). `@bolyra/ai` 0.1.x defines four tool parameter
   schemas using only objects, strings and numbers. None invokes Zod array
   validation. `zod` is a required peer resolved by the consuming application.
   The repository tests `ai@4.3.19` with `zod@3.25.76`. AI SDK 4 requires
@@ -219,9 +219,8 @@ repository. They are deliberately parked, not forgotten: the control is an
 explicit trigger, not calendar rotation.
 
 Trusted Publisher (OIDC) is configured for the npm packages and releases
-publish with provenance attestations (one exception: `@bolyra/approvals`
-0.1.0, the first version of a new package name, was published manually
-without one), but that does not revoke or disable
+publish with provenance attestations (two exceptions, both the first version of a new package name published
+manually without one: `@bolyra/ai` 0.1.0 and `@bolyra/approvals` 0.1.0), but that does not revoke or disable
 classic registry tokens. Any unrotated token must still be treated as a
 live credential to the extent its scope permits publishing or API access.
 
