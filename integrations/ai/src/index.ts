@@ -8,6 +8,7 @@
 export { withBolyraAuth } from './middleware';
 export { bolyraAuthMiddleware } from './server-middleware';
 export { createBolyraTools } from './tools';
+export type { BolyraToolAccessors } from './tools';
 export {
   encodeBundle,
   decodeBundleFromHeader,
