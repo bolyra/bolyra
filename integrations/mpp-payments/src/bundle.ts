@@ -15,6 +15,7 @@
  */
 
 import { validateEnvelope, type ProofEnvelope } from '@bolyra/sdk';
+import { forEachShallowNumberToken, isExactSafeIntegerToken, isFieldElementString } from './strict';
 import { VerifyDenial } from './types';
 
 /** Decimal-string BabyJubjub point. */
@@ -73,8 +74,36 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** A canonical decimal field element (spec §4.4); see `isFieldElementString`. */
 function isDecString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0;
+  return isFieldElementString(value);
+}
+
+/** True for the object paths of the two expiry numbers the verifier consumes. */
+function isExpiryPath(path: readonly string[]): boolean {
+  return (
+    (path.length === 2 && path[0] === 'binding' && path[1] === 'expiry') ||
+    (path.length === 3 && path[0] === 'agent' && path[1] === 'credential' && path[2] === 'expiry')
+  );
+}
+
+/**
+ * Refuse a bundle whose expiry is written as a number that is not exactly an
+ * integer. `JSON.parse` rounds `1800000600.000000001` to `1800000600`, so the
+ * check has to read the source text (spec §4.1: a non-integer `expiry` is
+ * `invalid_bundle`). Other numbers in the bundle are not this check's business.
+ *
+ * When a bundle repeats the `expiry` member, every occurrence written as a
+ * number must be exact. This is not general repeated-name handling: an
+ * earlier occurrence of another type is ignored here, and `JSON.parse` keeps
+ * the last occurrence, which the type checks below then judge.
+ */
+function assertExactExpiry(jsonText: string): void {
+  forEachShallowNumberToken(jsonText, 3, (path, token) => {
+    if (isExpiryPath(path) && !isExactSafeIntegerToken(token)) {
+      throw new VerifyDenial('invalid_bundle', `${path.join('.')} must be written as an exact integer`);
+    }
+  });
 }
 
 function isPointDec(value: unknown): value is PointDec {
@@ -103,6 +132,10 @@ function decode(bundleString: string): Record<string, unknown> {
       got: Array.isArray(parsed) ? 'array' : typeof parsed,
     });
   }
+  // Only a `bvp: 1` bundle has expiry members this parser understands. Any
+  // other version is left to the version check, so it is still reported as
+  // `unsupported_version` (spec §11) rather than judged by v1 rules.
+  if (parsed.bvp === 1) assertExactExpiry(jsonText);
   return parsed;
 }
 

@@ -102,6 +102,45 @@ provenance attestation and no release tag.
 - The approval boundary checks added on main before any release now live in `@bolyra/approvals`; they
   were never part of a published `@bolyra/receipts`.
 
+## @bolyra/mpp 0.8.1 (2026-12-24)
+
+### Fixed
+
+Tightened verifier-output and bundle parsing in `@bolyra/mpp`. Earlier versions accepted certain
+malformed or noncanonical representations. No authorization beyond the operator-signed mandate has
+been demonstrated. These checks ship in 0.8.1 only. The 0.7.0 line receives no patch.
+
+- `runCommandVerifier` (the `verifier.command` mode) read a verifier's stdout after a lossy UTF-8
+  decode and a whitespace trim, so some verdicts containing invalid UTF-8, a surrounding byte order
+  mark or surrounding whitespace could be accepted. Stdout must now be valid UTF-8 and exactly one
+  JSON object, followed by at most one line feed; anything else is `deny code=internal_error`
+  (spec §5.1, §5.2, §7.2). **Behavior change:** a verifier that ends its verdict with CRLF, or pads
+  it with spaces or blank lines, now fails closed.
+- The hosted-verifier mode (`verifier.url`) now also fails closed on a response body that is not
+  valid UTF-8. JSON whitespace around the body is still accepted.
+- A bundle whose `binding.expiry` or `agent.credential.expiry` was written as a non-integer number
+  that rounds to an integer, such as `1800000600.000000001`, was accepted with the rounded value. It
+  is now `deny code=invalid_bundle` (spec §4.1). The number is judged by its exact value, so
+  `1800000600.0` is still accepted. This exact-integer check applies only to those two expiry fields
+  in `bvp: 1` bundles.
+- Seven bundle fields (`sig.R8.x`, `sig.R8.y`, `sig.S`, `operator_pubkey.x`, `operator_pubkey.y`,
+  `model_hash`, `permission_bitmask`) were converted with `BigInt()`, which also accepts
+  hexadecimal, octal, binary and whitespace-padded spellings. The local bundle parser and classical
+  verifier now require these seven fields to be canonical decimal strings below the BN254 scalar
+  field order. Noncanonical values produce `invalid_bundle`. **Behavior change:** leading zeros are
+  rejected except for `"0"` itself. External verifiers retain responsibility for their own field
+  validation. Mandates issued by `issueMandate` and `bolyra mandate issue` are unaffected.
+
+### Not changed
+
+- `bolyra verify` (`@bolyra/cli`), the hosted-verify preview and the reference hosts keep their own
+  readers and are not changed by this release.
+
+### Tests
+
+- `test/strict-parsing.test.ts`: 124 cases covering the three readers, including performance
+  regression checks on adversarial inputs.
+
 ## @bolyra/mpp 0.8.0 (2026-12-21)
 
 ### Changed (breaking)
