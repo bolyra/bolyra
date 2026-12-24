@@ -906,3 +906,33 @@ jobs:
         run: |
           npm run demo:local
           npm test
+
+  ai-integration:
+    name: AI SDK adapter (@bolyra/ai) — typecheck and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+
+      # The adapter's jest config maps @bolyra/sdk and @bolyra/mcp to their
+      # sources and @bolyra/receipts to its build output, so those three
+      # siblings need their dependencies (and receipts its build) first.
+      - name: Install the adapter and the siblings its tests read
+        run: |
+          (cd sdk && npm ci --no-audit --no-fund)
+          (cd integrations/receipts && npm ci --no-audit --no-fund && npm run build)
+          (cd integrations/mcp && npm ci --no-audit --no-fund)
+          (cd integrations/ai && npm ci --no-audit --no-fund)
+
+      # Runs against the committed lockfile (AI SDK 4 with Zod 3). The suite
+      # includes a check of the tool parameter schemas the model receives,
+      # which a mismatched AI SDK / Zod pair empties without failing anything else.
+      - name: Typecheck and test
+        working-directory: integrations/ai
+        run: |
+          npm run typecheck
+          npm test
