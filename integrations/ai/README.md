@@ -5,8 +5,21 @@ Bolyra ZKP authentication adapter for the [Vercel AI SDK](https://sdk.vercel.ai)
 ## Install
 
 ```bash
-npm install @bolyra/ai ai zod
+npm install @bolyra/ai ai@4 zod@3
 ```
+
+**Tested combination:** `ai@4.3.19` with `zod@3.25.76`. That is what this
+repository's lockfile and tests use. The examples below import
+`@ai-sdk/openai`; with AI SDK 4, install its 1.x line (`@ai-sdk/openai@1`).
+
+- **AI SDK 5 and 6 are not supported by 0.1.0.** The package's peer range
+  (`ai >=3.0.0`) admits them, but the adapter is written against the AI SDK 4
+  `LanguageModelV1` interfaces and does not compile against 5 or 6.
+- **Do not force Zod 4 beside AI SDK 4.** AI SDK 4 requires Zod 3; with Zod 4
+  forced in, the tool parameter schemas reach the model empty.
+- Zod 3 has an open advisory with no patched 3.x release. See
+  [SECURITY.md](https://github.com/bolyra/bolyra/blob/main/SECURITY.md#known-accepted-residual-dependabot-alerts)
+  for what that means for this package.
 
 ## Quick Start
 
@@ -65,17 +78,38 @@ Let the model authenticate and manage credentials programmatically:
 import { generateText } from 'ai';
 import { createBolyraTools } from '@bolyra/ai';
 
-const bolyraTools = createBolyraTools({
+const {
+  bolyra_authenticate,
+  bolyra_delegate,
+  bolyra_check_permissions,
+  bolyra_credential_info,
+} = createBolyraTools({
   credential: agentCredential,
   devMode: true,
 });
 
 const result = await generateText({
   model: openai('gpt-4o'),
-  tools: { ...bolyraTools, ...myAppTools },
+  tools: {
+    bolyra_authenticate,
+    bolyra_delegate,
+    bolyra_check_permissions,
+    bolyra_credential_info,
+    ...myAppTools,
+  },
+  maxSteps: 3,
   prompt: 'Authenticate, then check if you can read files',
 });
 ```
+
+In 0.1.0, `createBolyraTools()` also returns two enumerable helpers,
+`getLastBundle()` and `getLastAuthHeader()`. Pass only the four tool
+definitions shown above. Spreading the entire return value into `tools`
+causes AI SDK 4 to interpret the helpers as tool definitions and fail during
+schema conversion.
+
+`maxSteps` lets the model call a tool and then continue; AI SDK 4 otherwise
+stops after one generation.
 
 ## Dev Mode
 

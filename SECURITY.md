@@ -146,6 +146,21 @@ auditors can independently confirm our reasoning.
   dependency bump. The transitive `jsondiffpatch` advisory in the same tree
   is already pinned to a patched version via an override.
 
+- **`zod` `<4.6.6` ([GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5))
+  in `integrations/ai/` — Dependabot #919.** High severity (memory exhaustion
+  during array validation). `@bolyra/ai` 0.1.0 defines four tool parameter
+  schemas using only objects, strings and numbers. None invokes Zod array
+  validation. `zod` is a required peer resolved by the consuming application.
+  The repository tests `ai@4.3.19` with `zod@3.25.76`. AI SDK 4 requires
+  Zod 3, which has
+  [no patched release](https://github.com/colinhacks/zod/issues/6653).
+  Consumers should upgrade to Zod 4.6.6 or later where their dependency
+  combination supports it and enforce input-size limits before validating
+  untrusted arrays. Forcing Zod 4 alongside AI SDK 4 breaks tool schema
+  conversion. This assessment covers only the adapter's own schemas.
+  Reassess when array schemas are introduced, a compatible patch becomes
+  available, or the AI SDK integration is upgraded.
+
 - **`@modelcontextprotocol/sdk` consumer caveat (`integrations/mcp/`).**
   `@bolyra/mcp` lists `@modelcontextprotocol/sdk` as a peer dependency.
   Repository-level `overrides` clean our lockfile but do **not** propagate
