@@ -245,7 +245,7 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
       confirmed = confirmation ? confirmation.confirmed : undefined;
       payload = confirmation ? confirmation.payload : undefined;
     } catch (error) {
-      return blocked('missing_context', `reading the tool context failed: ${describeError(error)}`);
+      return blocked('missing_context', describeError('reading the tool context failed', error));
     }
     if (!nonEmpty(call.userId) || !nonEmpty(call.sessionId) || !nonEmpty(call.functionCallId)) {
       return blocked('missing_context', 'userId, sessionId and functionCallId are all required');
@@ -264,7 +264,7 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
       }
       receipt = JSON.parse(JSON.stringify(raw));
     } catch (error) {
-      return blocked('malformed_receipt', `the approval receipt could not be copied as JSON: ${describeError(error)}`);
+      return blocked('malformed_receipt', describeError('the approval receipt could not be copied as JSON', error));
     }
     const kind = isPlainObject(receipt) && isPlainObject(receipt.payload) && isPlainObject(receipt.payload.approval)
       && isPlainObject(receipt.payload.approval.validity)
@@ -308,7 +308,7 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
       audience = readAudience;
       operationId = readOperationId ?? operationIdFor(call);
     } catch (error) {
-      return blocked('binding_failed', `binding failed: ${describeError(error)}`);
+      return blocked('binding_failed', describeError('binding failed', error));
     }
 
     let result;
@@ -365,13 +365,18 @@ function report(
   }
 }
 
-/** Text for the operator's log. Never throws, whatever was thrown. */
-function describeError(error: unknown): string {
+const DIAGNOSTIC_MAX_LENGTH = 500;
+
+/**
+ * Text for the operator's log: `prefix` followed by a bounded description of whatever was thrown.
+ * Never throws. The whole construction, including the concatenation, is inside the try block.
+ */
+function describeError(prefix: string, error: unknown): string {
   try {
-    if (error instanceof Error) return String(error.message);
-    return String(error);
+    const text = error instanceof Error ? String(error.message) : String(error);
+    return `${prefix}: ${text.length > DIAGNOSTIC_MAX_LENGTH ? `${text.slice(0, DIAGNOSTIC_MAX_LENGTH)}...` : text}`;
   } catch {
-    return 'an exception that could not be described';
+    return `${prefix}: an exception that could not be described`;
   }
 }
 

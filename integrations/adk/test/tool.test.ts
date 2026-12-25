@@ -3,6 +3,7 @@
 // or a tool exception is never read as a block: `world.errors` must stay empty unless the test is
 // about an error.
 import assert from 'node:assert/strict';
+import { constants as bufferConstants } from 'node:buffer';
 import { describe, it } from 'node:test';
 import type { ConsumeFn, ReceiptSignerConfig } from '@bolyra/receipts';
 import { z } from 'zod';
@@ -374,6 +375,18 @@ describe('binding', () => {
     await world.send([answerPart(sign(world, pending))]);
     assertBlocked(world, 'binding_failed');
     assert.match(String(world.decisions[0].cause), /could not be described/);
+  });
+
+  it('a binding that throws a value too large to put in a message is still a refusal', async () => {
+    const huge = 'x'.repeat(bufferConstants.MAX_STRING_LENGTH);
+    const hostile = () => ({
+      requester: REQUESTER,
+      get audience(): string { throw huge; },
+    });
+    const { world, pending } = await paused(BASE, { binding: hostile });
+    await world.send([answerPart(sign(world, pending))]);
+    assertBlocked(world, 'binding_failed');
+    assert.ok(String(world.decisions[0].cause).length < 600, 'the diagnostic is bounded');
   });
 
   it('a binding function that throws a non-error value is a refusal', async () => {
