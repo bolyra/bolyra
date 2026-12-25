@@ -278,7 +278,7 @@ not recognise.
 
 **Limitation.** `--file` is not a reliable live tail. After each read it
 re-opens the file at its current size, so lines appended between polling
-attempts, or while a read is in progress, are skipped and a live inventory can
+attempts, or while a read is in progress, can be skipped and a live inventory can
 undercount. For a live inventory, pipe stdin as shown above. A file that is no
 longer being written is read in full.
 
