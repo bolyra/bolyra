@@ -42,8 +42,9 @@ Flags:
                           or unlimited. Provide this OR --covers-amount.
   --covers-amount <usd>   An amount the mandate must cover; selects the smallest
                           tier that covers it. NOT a spending limit: the mandate
-                          authorizes the whole tier, so 25 authorizes up to $100.
-                          Provide this OR --tier. (Renamed from --max-usd in 0.6.0.)
+                          authorizes the whole tier, so 25 authorizes any amount
+                          under $100.
+                          Provide this OR --tier. (Renamed from --max-usd in 0.10.0.)
   --expiry <duration>     Duration (30d, 1y, 8h) or Unix timestamp (required).
                           Signature-bound in binding v2 (pinned to the credential
                           expiry), so a presenter cannot re-anchor a later expiry.
@@ -118,7 +119,7 @@ export async function run(args: string[]): Promise<void> {
 
   if (values['max-usd'] !== undefined) {
     console.error(
-      'Error: --max-usd was removed in 0.6.0 because it never enforced its own value.\n' +
+      'Error: --max-usd was removed in 0.10.0 because it never enforced its own value.\n' +
         '  Cause: it selects a TIER, so --max-usd 25 authorized anything under $100 and\n' +
         '         --max-usd 100 authorized anything under $10,000.\n' +
         '  Fix:   pass --tier small|medium|unlimited for an exact authorization, or\n' +

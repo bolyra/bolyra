@@ -299,7 +299,7 @@ describe('bolyra mandate issue', () => {
       }
       expect(process.exitCode).toBe(2);
       const stderr = cap.errors.join('\n');
-      expect(stderr).toMatch(/removed in 0\.6\.0/);
+      expect(stderr).toMatch(/removed in 0\.10\.0/);
       expect(stderr).toMatch(/--covers-amount/);
     });
 

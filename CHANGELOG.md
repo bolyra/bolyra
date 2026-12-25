@@ -121,14 +121,39 @@ provenance attestation and no release tag.
 - `spec/reference-host.test.js` (new, dependency-free `node --test`) and new unit tests in
   `spec/reference-host-rs/src/lib.rs`; CI now runs both, including `cargo test` for the Rust host.
 
-## @bolyra/cli (Unreleased) and hosted-verify (not yet deployed)
+## @bolyra/cli 0.10.0 (2026-12-24)
+
+First release since 0.9.0. One breaking flag change, one reduction in a replay guarantee, and
+stricter input parsing in `bolyra verify`.
+
+### Breaking
+
+- `bolyra mandate issue --max-usd` is removed and exits 2 with a migration message. The flag
+  selected a **tier**, so `--max-usd 25` authorized any amount under $100 and `--max-usd 100`
+  authorized any amount under $10,000. **Migration:** pass `--tier small|medium|unlimited` for an
+  exact authorization, or `--covers-amount <usd>` to keep selecting the smallest tier that covers
+  an amount. `--covers-amount` is not a spending limit: the mandate authorizes the whole tier. The
+  summary on stderr now prints an `authorizes:` line with the range actually authorized.
+
+### Changed
+
+- **Replay retention in host nonce mode.** The `consume_nonces[].retain_until` that `bolyra verify`
+  emits on an allow is now capped at the earlier of the credential's effective expiry and 30 days
+  past the caller's clock. Previously, it was the effective expiry, including any delegation
+  attenuation. This is a reduction in guarantee: once a reservation ages out at 30 days, the same
+  unmodified presentation can be presented again and accepted, repeatedly until the credential
+  expires. Lifetime protection now needs a credential
+  expiry inside the 30-day window, enforced presentation freshness, or a host store configured for
+  longer retention. Local nonce mode already had this bound.
+- Dependencies: `@bolyra/mpp` `^0.4.0` → `^0.7.0`, plus dependency and override maintenance in
+  `package.json` and the lockfile. The CLI does not depend on `@bolyra/mpp` 0.8.x; `bolyra verify` uses its own parser.
 
 ### Fixed
 
-Tightened bundle and request parsing in `bolyra verify` and the hosted verifier, sharing the
-canonical field-element and exact-integer expiry checks introduced in `@bolyra/mpp` 0.8.1. Earlier builds accepted certain malformed or noncanonical representations. No
-authorization beyond the operator-signed binding has been demonstrated. Mandates written by
-`bolyra mandate issue` are unaffected.
+Tightened bundle and request parsing in `bolyra verify`, using the same canonical field-element and
+exact-integer expiry checks as `@bolyra/mpp` 0.8.1. Earlier builds accepted certain malformed or
+noncanonical representations. No authorization beyond the operator-signed binding has been
+demonstrated. Mandates written by `bolyra mandate issue` are unaffected.
 
 - **Field elements.** `model_hash`, `operator_pubkey.x`/`.y`, `permission_bitmask`, `sig.R8.x`/`.y`,
   `sig.S` and a delegation leaf's `delegatee_scope` and `delegatee_commitment` must be canonical
@@ -139,11 +164,24 @@ authorization beyond the operator-signed binding has been demonstrated. Mandates
   exact integer in the JSON text (spec §4.1). `JSON.parse` rounds `1800000600.000000001` to
   `1800000600`, so such a value passed the integer check. It is now `invalid_bundle`; `1800000600.0`
   is still accepted. A delegation leaf's `delegatee_expiry` must be a positive safe integer.
-- **UTF-8.** The base64url bundle form, `bolyra verify` stdin and hosted request bodies are decoded
-  as strict UTF-8. An invalid byte was replaced with U+FFFD and the result could still parse. A
-  bundle is now `invalid_bundle`; a request is `malformed_input`. The hosted verifier also rejects a
-  leading UTF-8 byte order mark in request bodies and decoded base64url bundles, which earlier
-  builds silently stripped.
+- **UTF-8.** The base64url bundle form and `bolyra verify` stdin are decoded as strict UTF-8. An
+  invalid byte was replaced with U+FFFD and the result could still parse. A bundle is now
+  `invalid_bundle`; a request is `malformed_input`.
+
+### Not changed
+
+- The CLI's private worker-to-parent verdict channel and proof envelope validation (the SDK's
+  `validateEnvelope`).
+
+## hosted-verify (not yet deployed)
+
+### Fixed
+
+The hosted verifier takes the same parsing changes as `bolyra verify` in `@bolyra/cli` 0.10.0 above
+(canonical field elements, exact-integer expiry, strict UTF-8 for request bodies and the base64url
+bundle form; a request that is not valid UTF-8 is `malformed_input`). It also rejects a leading
+UTF-8 byte order mark in request bodies and decoded base64url bundles, which earlier builds
+silently stripped. No authorization beyond the operator-signed binding has been demonstrated.
 
 ### Changed
 
@@ -154,10 +192,7 @@ authorization beyond the operator-signed binding has been demonstrated. Mandates
 
 ### Not changed
 
-- The CLI's private worker-to-parent verdict channel, proof envelope validation (the SDK's
-  `validateEnvelope`), the hosted `trusted_operators` configuration reader, and both reference
-  hosts.
-- This change leaves the existing `@bolyra/mpp` dependency on main at `^0.7.0`.
+- The hosted `trusted_operators` configuration reader.
 
 ## @bolyra/ai 0.1.1 (2026-12-24)
 
