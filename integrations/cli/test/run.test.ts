@@ -369,6 +369,27 @@ describe('bolyra run --policy', () => {
     },
   );
 
+  // An explicitly supplied empty path must not fall back to "no policy",
+  // which is the permissive default.
+  it.each([
+    ['--policy ""', ['--policy', '']],
+    ['--policy=', ['--policy=']],
+  ])('refuses to start on an empty policy path (%s)', async (_label, policyArgs) => {
+    let exit: unknown;
+    try {
+      await startRun(['--dev', '--port', '0', ...policyArgs]);
+    } catch (err) {
+      exit = err;
+    }
+
+    expect(exit).toBeInstanceOf(ExitError);
+    expect((exit as ExitError).code).toBe(1);
+    expect(stderr.join('\n')).toContain('Error: --policy requires a file path');
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    expect((require('child_process').spawn as jest.Mock)).not.toHaveBeenCalled();
+    expect(stdout.join('\n')).not.toContain('MCP endpoint');
+  });
+
   it('without defaultDeny, unlisted tools are still allowed for verified callers', async () => {
     const h = await startRun([
       '--dev', '--port', '0', '--policy', policyFile('tools:\n  read_file:\n    requireBitmask: 1\n'),

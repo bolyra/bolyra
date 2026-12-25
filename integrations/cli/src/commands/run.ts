@@ -174,7 +174,13 @@ export async function run(argv: string[]): Promise<void> {
 
   // Load policy if provided
   let policy: RunPolicy = { defaultDeny: false, tools: Object.create(null) };
-  if (policyPath) {
+  // `!== undefined`, not truthiness: an explicitly supplied empty path
+  // (--policy "" or --policy=) must not fall back to the no-policy default.
+  if (policyPath !== undefined) {
+    if (policyPath === '') {
+      console.error('Error: --policy requires a file path (got an empty value)');
+      process.exit(1);
+    }
     try {
       const fs = await import('fs');
       const { parse } = await import('yaml');
