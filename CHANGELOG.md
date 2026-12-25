@@ -64,6 +64,14 @@ provenance attestation and no release tag.
   (a development dependency of this package, for the example only) and a deliberately broken adapter.
   Not included in the npm package.
 
+## @bolyra/sdk (Unreleased)
+
+### Fixed
+
+- `envelopeFromSnarkjsProof` stamped `metadata.prover` as `@bolyra/sdk@0.5.1` in every release from
+  0.5.2 through 0.6.2. It now names the version that produced the envelope. The field is
+  informational: the SDK, the CLI verifier and the conformance vectors do not read it.
+
 ## @bolyra/sdk 0.6.2 (2026-12-25)
 
 ### Fixed

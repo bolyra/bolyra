@@ -5,6 +5,8 @@
  * circuit identity binding, and version negotiation.
  */
 
+import { SDK_VERSION } from './version';
+
 /** Content-Type for HTTP headers. */
 export const CONTENT_TYPE = 'application/vnd.bolyra.proof+json';
 
@@ -239,7 +241,7 @@ export function envelopeFromSnarkjsProof(
       pi_c: [proof.pi_c[0], proof.pi_c[1]],
     },
     metadata: {
-      prover: '@bolyra/sdk@0.5.1',
+      prover: `@bolyra/sdk@${SDK_VERSION}`,
       timestamp: new Date().toISOString(),
     },
   };

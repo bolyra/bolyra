@@ -64,6 +64,10 @@ npm version patch --no-git-tag-version    # 0.3.1 → 0.3.2
 cd ..
 ```
 
+For `@bolyra/sdk`, also set `SDK_VERSION` in `sdk/src/version.ts` to the new
+version. Proof envelopes stamp it into `metadata.prover`, and
+`sdk/test/envelope.test.ts` fails while it differs from `sdk/package.json`.
+
 For minor / major bumps, use `npm version minor` / `npm version major`.
 
 ### 2. Update CHANGELOG
