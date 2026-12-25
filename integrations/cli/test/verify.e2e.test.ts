@@ -156,7 +156,8 @@ describe('bolyra verify — 24-fixture e2e matrix', () => {
 
   // ── 2. allow + consume_nonces (host mode) ───────────────────────────────────
   it('#2 host nonce-mode → allow WITH consume_nonces list (exit 0)', () => {
-    const r = runVerify(loadGolden('allow-agent-only'), {
+    const golden = loadGolden('allow-agent-only');
+    const r = runVerify(golden, {
       extraFlags: ['--nonce-mode', 'host'],
     });
     expect(r.verdict.verdict).toBe('allow');
@@ -165,7 +166,9 @@ describe('bolyra verify — 24-fixture e2e matrix', () => {
     expect((r.verdict.consume_nonces as unknown[])[0]).toMatchObject({
       issuer_key: expect.any(String),
       nonce: expect.any(String),
-      retain_until: expect.any(Number),
+      // The fixture credential outlives the 30-day retention window, so the
+      // verifier asks for exactly now_unix + 30 days, not the credential expiry.
+      retain_until: (golden as { now_unix: number }).now_unix + 30 * 86400,
     });
     expect(r.exitCode).toBe(0);
   });

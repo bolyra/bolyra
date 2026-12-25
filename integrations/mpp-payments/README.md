@@ -63,7 +63,7 @@ decision. Nothing checks the pairing at runtime. The supported pairs
 |---|---|
 | `@bolyra/mpp` 0.8.x (current: 0.8.2) | `mppx` exactly 0.18.0 |
 | `@bolyra/mpp` 0.7.0 | `mppx` exactly 0.8.13, with `viem` `>=2.54.0 <=2.57.15` |
-| `@bolyra/cli` | Published 0.9.0 depends on `@bolyra/mpp` `^0.4.0`. The repository CLI depends on `^0.7.0`. Neither range includes 0.8.x. |
+| `@bolyra/cli` | 0.10.0 depends on `@bolyra/mpp` `^0.7.0`; 0.9.0 depended on `^0.4.0`. Neither range includes 0.8.x. |
 | Node | `>=20` (`engines`; 18 dropped in 0.7.0); CI runs Node 20, release validation Node 22; Node 24 is exercised only locally |
 
 ### Spend mandates authorize a TIER, not an amount
