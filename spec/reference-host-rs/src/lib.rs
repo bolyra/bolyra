@@ -524,8 +524,14 @@ fn record_action(log: Option<&Path>) {
 /// the reserve-before-act ordering (reservations first, THEN the action marker,
 /// THEN allow).
 fn decide(cfg: &Config, stdout: &[u8]) -> Decision {
-    let text = String::from_utf8_lossy(stdout);
-    let verdict = match parse_single_object(&text) {
+    // §5.2: stdout must be valid JSON, and JSON text is UTF-8. A lossy decode
+    // would turn an invalid byte into U+FFFD and let an otherwise well-formed
+    // verdict through, so decode strictly and fail closed.
+    let text = match std::str::from_utf8(stdout) {
+        Ok(t) => t,
+        Err(_) => return Decision::DenyClass("unparseable_stdout"),
+    };
+    let verdict = match parse_single_object(text) {
         Ok(v) => v,
         Err(class) => return Decision::DenyClass(class),
     };
@@ -1003,6 +1009,91 @@ mod tests {
     }
 
     // --- end-to-end decisions (run) ------------------------------------------
+
+    // --- §5.2 strict UTF-8 ---------------------------------------------------
+
+    /// `prefix` + `tail` + `suffix` as one stdout buffer.
+    fn spliced(prefix: &str, tail: &[u8], suffix: &str) -> Vec<u8> {
+        let mut v = prefix.as_bytes().to_vec();
+        v.extend_from_slice(tail);
+        v.extend_from_slice(suffix.as_bytes());
+        v
+    }
+
+    fn allow_with_nonce_tail(tail: &[u8]) -> Vec<u8> {
+        spliced(
+            r#"{"verdict":"allow","consume_nonces":[{"issuer_key":"1:2","nonce":"abc"#,
+            tail,
+            r#"","retain_until":4102444800}]}"#,
+        )
+    }
+
+    fn deny_with_message_tail(tail: &[u8]) -> Vec<u8> {
+        spliced(r#"{"verdict":"deny","code":"expired","message":"m"#, tail, r#""}"#)
+    }
+
+    const INVALID_UTF8: [&[u8]; 5] = [
+        &[0x80],             // lone continuation byte
+        &[0xff],             // invalid byte
+        &[0xc3],             // truncated two-byte sequence
+        &[0xc0, 0xaf],       // overlong encoding
+        &[0xed, 0xa0, 0x80], // encoded surrogate
+    ];
+
+    #[test]
+    fn decide_accepts_valid_multibyte_utf8() {
+        let dir = tmp_dir("utf8-ok");
+        let cfg = cfg_with(vec![], &dir, false);
+        assert_eq!(decide(&cfg, &allow_with_nonce_tail("é漢😀".as_bytes())), Decision::Allow);
+        assert_eq!(
+            decide(&cfg, &deny_with_message_tail("é漢😀".as_bytes())),
+            Decision::DenyCode("expired".into())
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn decide_invalid_utf8_in_allow_is_unparseable_not_allow() {
+        for bad in INVALID_UTF8 {
+            let dir = tmp_dir("utf8-allow");
+            let cfg = cfg_with(vec![], &dir, true);
+            let out = allow_with_nonce_tail(bad);
+            // Precondition: a lossy decode yields a schema-valid allow.
+            let lossy = parse_single_object(&String::from_utf8_lossy(&out)).unwrap();
+            assert!(valid_verdict(&lossy));
+            assert_eq!(decide(&cfg, &out), Decision::DenyClass("unparseable_stdout"));
+            assert!(!action_taken(&dir)); // never act
+            assert!(!dir.join("nonces").exists()); // and reserve nothing
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn decide_invalid_utf8_in_deny_is_unparseable_not_relayed() {
+        for bad in INVALID_UTF8 {
+            let dir = tmp_dir("utf8-deny");
+            let cfg = cfg_with(vec![], &dir, false);
+            assert_eq!(
+                decide(&cfg, &deny_with_message_tail(bad)),
+                Decision::DenyClass("unparseable_stdout")
+            );
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn run_invalid_utf8_allow_from_a_real_verifier_is_denied() {
+        let dir = tmp_dir("utf8-run");
+        let cfg = cfg_with(
+            sh(r#"cat >/dev/null; printf '{"verdict":"allow","consume_nonces":[{"issuer_key":"1:2","nonce":"abc\377","retain_until":4102444800}]}'"#),
+            &dir,
+            true,
+        );
+        assert_eq!(run(&cfg, b"{}"), Decision::DenyClass("unparseable_stdout"));
+        assert!(!action_taken(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
 
     fn cfg_with(cmd: Vec<String>, dir: &Path, host_mode: bool) -> Config {
         Config {

@@ -465,8 +465,16 @@ jobs:
             spec/reference-host-rs/target
           key: evc-rs-host-${{ runner.os }}-${{ hashFiles('spec/reference-host-rs/Cargo.lock', 'spec/reference-host-rs/src/**') }}
 
+      # Host unit tests beyond the public vectors (strict UTF-8 on verifier
+      # stdout, §5.2). Dependency-free, like the host itself.
+      - name: JS reference host unit tests
+        run: node --test spec/reference-host.test.js
+
       - name: Build Rust reference host
         run: cargo build --release --locked --manifest-path spec/reference-host-rs/Cargo.toml
+
+      - name: Rust reference host unit tests
+        run: cargo test --locked --manifest-path spec/reference-host-rs/Cargo.toml
 
       - name: host_behavior vectors — Rust reference host
         run: node spec/conformance-runner.js --type host_behavior --host "spec/reference-host-rs/target/release/evc-reference-host"
