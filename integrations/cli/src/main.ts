@@ -86,7 +86,7 @@ Commands:
   verify            Verify an external proof bundle (stdin JSON → verdict JSON)
 
   shield test       Safety test runner for MCP servers (base-mcp preset)
-  run               Run any MCP server with auth + HTTP exposure
+  run               Run a local stdio MCP server with mock verification (--dev required)
   observe           Live activity viewer for bolyra run receipts
   replay            Re-evaluate receipts against current or alternate policy
   inspect vectors   Conformance vector inspector (read-only)

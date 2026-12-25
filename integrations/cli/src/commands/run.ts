@@ -1,6 +1,6 @@
 /**
- * bolyra run — spawn a stdio MCP server, wrap with Shield (auth),
- * expose over HTTP on the loopback interface (127.0.0.1) only.
+ * bolyra run — spawn a local stdio MCP server behind an HTTP listener on the
+ * loopback interface (127.0.0.1), with mock (dev) verification of tool calls.
  *
  * Dev mode only: run has no credential resolver, so without --dev it refuses
  * to start (see the guard in run()).
@@ -8,7 +8,7 @@
  * Usage:
  *   bolyra run --dev -- npx @modelcontextprotocol/server-filesystem /tmp
  *   bolyra run --port 8787 --dev -- node my-server.js
- *   bolyra run --dev --policy shield.yaml -- npx some-mcp-server
+ *   bolyra run --dev --policy run-policy.yaml -- npx some-mcp-server
  */
 
 import { spawn, ChildProcess } from 'child_process';
@@ -25,10 +25,10 @@ import type { AddressInfo } from 'net';
 const LISTEN_HOST = '127.0.0.1';
 
 const HELP = `
-bolyra run — run any stdio MCP server with auth + HTTP exposure
+bolyra run — run a local stdio MCP server with mock verification (--dev required)
 
 Usage:
-  bolyra run [options] -- <server command>
+  bolyra run --dev [options] -- <server command>
 
 Options:
   --port <n>       HTTP port on 127.0.0.1 (default: 4100)
@@ -50,11 +50,14 @@ minScore and maxChainDepth, is a startup error rather than being ignored:
     <tool name>:
       requireBitmask: <int>     permission bits the caller must hold
     <tool name>: {}             listed, no bitmask requirement
+A full Shield configuration (shield.yaml with devMode, nonce, receipts) is
+rejected. Write a separate run-policy.yaml, or run the server under
+@bolyra/shield.
 
 Examples:
   bolyra run --dev -- npx @modelcontextprotocol/server-filesystem /tmp
   bolyra run --port 8787 --dev -- node my-server.js
-  bolyra run --dev --policy shield.yaml -- npx some-mcp-server
+  bolyra run --dev --policy run-policy.yaml -- npx some-mcp-server
 `.trim();
 
 /** The subset of a Shield policy file that `bolyra run` enforces. */
@@ -381,7 +384,7 @@ export async function run(argv: string[]): Promise<void> {
     console.log(`@bolyra/cli — run`);
     console.log(`  MCP endpoint: ${endpoint}`);
     console.log(`  Server:       ${serverArgs.join(' ')}`);
-    console.log(`  Shield:       enabled (${devMode ? 'dev' : 'production'} mode)`);
+    console.log('  Verification: local mock verification (--dev); not for production');
     console.log(`  Transport:    stdio → http`);
     const unlisted = policy.defaultDeny ? 'unlisted tools denied (defaultDeny)' : 'unlisted tools pass for verified callers';
     console.log(`  Policies:     ${policyCount} tools, ${unlisted}`);

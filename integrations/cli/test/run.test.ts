@@ -203,6 +203,24 @@ describe('bolyra run — listener', () => {
     expect(banner).toContain(`MCP endpoint: http://127.0.0.1:${h.port}`);
     expect(banner).toContain(`Health:       http://127.0.0.1:${h.port}/healthz`);
   });
+
+  it('the banner identifies local mock verification and does not claim Shield', async () => {
+    const h = await startRun(['--dev', '--port', '0']);
+    const banner = h.stdout.join('\n');
+    expect(banner).toContain('Verification: local mock verification (--dev); not for production');
+    expect(banner).not.toContain('Shield');
+  });
+
+  it('--help states that --dev is required and uses run-policy.yaml in the example', async () => {
+    const { run } = await import('../src/commands/run');
+    await expect(run(['--help'])).rejects.toMatchObject({ code: 0 });
+    const help = stdout.join('\n');
+    expect(help).toContain('bolyra run — run a local stdio MCP server with mock verification (--dev required)');
+    expect(help).toContain('bolyra run --dev [options] -- <server command>');
+    expect(help).toContain('bolyra run --dev --policy run-policy.yaml -- npx some-mcp-server');
+    expect(help).not.toMatch(/--policy shield\.yaml/);
+    expect(help).toContain('full Shield configuration');
+  });
 });
 
 describe('bolyra run — production mode fails closed', () => {
@@ -247,7 +265,7 @@ describe('bolyra run — production mode fails closed', () => {
       expect(res.body.id).toBe(7);
       expect(res.body.error.code).toBe(-32603);
       expect(res.body.result).toBeUndefined();
-      // The internal error text is logged, not returned to the caller.
+      // The internal error text is not returned to the caller.
       expect(JSON.stringify(res.body)).not.toContain('secret-internal-detail');
 
       const denies = decisions(h).filter((d) => d.decision === 'deny');

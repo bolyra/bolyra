@@ -45,6 +45,18 @@ describe('CLI routing', () => {
     }
   });
 
+  it('main help describes run as local mock verification that requires --dev', async () => {
+    const cap = captureConsole();
+    try {
+      await main(['--help']);
+      const help = cap.logs.join('\n');
+      expect(help).toContain('run               Run a local stdio MCP server with mock verification (--dev required)');
+      expect(help).not.toContain('Run any MCP server');
+    } finally {
+      cap.restore();
+    }
+  });
+
   it('shows version with --version', async () => {
     const cap = captureConsole();
     try {
