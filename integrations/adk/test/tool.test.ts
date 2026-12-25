@@ -350,7 +350,7 @@ describe('binding', () => {
     await world.send([answerPart(sign(world, pending))]);
     assertBlocked(world, 'binding_failed');
     assert.doesNotMatch(JSON.stringify(world.toolResponses), /secret-account-42/, 'exception text must not reach the model');
-    assert.equal(world.decisions[0].cause, 'binding threw: no tenant for secret-account-42');
+    assert.equal(world.decisions[0].cause, 'binding failed: no tenant for secret-account-42');
   });
 
   it('a binding whose property getter throws blocks the call without leaking the message', async () => {
@@ -363,6 +363,24 @@ describe('binding', () => {
     assertBlocked(world, 'binding_failed');
     assert.doesNotMatch(JSON.stringify(world.toolResponses), /GETTER_SECRET|acme-internal/);
     assert.match(String(world.decisions[0].cause), /GETTER_SECRET/);
+  });
+
+  it('a binding that throws something that cannot be turned into text is still a refusal', async () => {
+    const hostile = () => ({
+      requester: REQUESTER,
+      get audience(): string { throw Object.create(null); },
+    });
+    const { world, pending } = await paused(BASE, { binding: hostile });
+    await world.send([answerPart(sign(world, pending))]);
+    assertBlocked(world, 'binding_failed');
+    assert.match(String(world.decisions[0].cause), /could not be described/);
+  });
+
+  it('a binding function that throws a non-error value is a refusal', async () => {
+    const { world, pending } = await paused(BASE, { binding: () => { throw 'PLAIN_STRING_SECRET'; } });
+    await world.send([answerPart(sign(world, pending))]);
+    assertBlocked(world, 'binding_failed');
+    assert.doesNotMatch(JSON.stringify(world.toolResponses), /PLAIN_STRING_SECRET/);
   });
 
   it('a binding whose values change between reads is read once', async () => {

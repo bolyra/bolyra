@@ -230,32 +230,41 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
     };
 
     if (!toolContext) return blocked('missing_context', 'no tool context was supplied');
-    const call: TrustedCall = {
-      tool: name,
-      userId: toolContext.userId,
-      sessionId: toolContext.sessionId,
-      functionCallId: toolContext.functionCallId as string,
-    };
+    // Host context is read once, inside a protected block, like every other input below.
+    let call: TrustedCall;
+    let confirmed: unknown;
+    let payload: unknown;
+    try {
+      call = {
+        tool: name,
+        userId: toolContext.userId,
+        sessionId: toolContext.sessionId,
+        functionCallId: toolContext.functionCallId as string,
+      };
+      const confirmation = toolContext.toolConfirmation;
+      confirmed = confirmation ? confirmation.confirmed : undefined;
+      payload = confirmation ? confirmation.payload : undefined;
+    } catch (error) {
+      return blocked('missing_context', `reading the tool context failed: ${describeError(error)}`);
+    }
     if (!nonEmpty(call.userId) || !nonEmpty(call.sessionId) || !nonEmpty(call.functionCallId)) {
       return blocked('missing_context', 'userId, sessionId and functionCallId are all required');
     }
-
-    const confirmation = toolContext.toolConfirmation;
-    if (!confirmation || confirmation.confirmed !== true) {
+    if (confirmed !== true) {
       return blocked('missing_confirmation', 'the call has no positive ADK confirmation');
     }
-    const payload = confirmation.payload;
-    if (!isPlainObject(payload) || payload.receipt === undefined || payload.receipt === null) {
-      return blocked('missing_receipt', 'the confirmation carries no approval receipt in payload.receipt');
-    }
 
-    // One private copy: the validity check below and the verification both see the same bytes,
-    // whatever the caller does to the original object afterwards.
+    // One private copy, taken in a single read: the validity check below and the verification
+    // both see the same bytes, whatever happens to the original object afterwards.
     let receipt: unknown;
     try {
-      receipt = JSON.parse(JSON.stringify(payload.receipt));
-    } catch {
-      return blocked('malformed_receipt', 'the approval receipt is not JSON');
+      const raw: unknown = isPlainObject(payload) ? payload.receipt : undefined;
+      if (raw === undefined || raw === null) {
+        return blocked('missing_receipt', 'the confirmation carries no approval receipt in payload.receipt');
+      }
+      receipt = JSON.parse(JSON.stringify(raw));
+    } catch (error) {
+      return blocked('malformed_receipt', `the approval receipt could not be copied as JSON: ${describeError(error)}`);
     }
     const kind = isPlainObject(receipt) && isPlainObject(receipt.payload) && isPlainObject(receipt.payload.approval)
       && isPlainObject(receipt.payload.approval.validity)
@@ -281,30 +290,25 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
     // Everything read from the developer's binding function is read inside this block, once, so
     // an exception from the function OR from a property getter is contained, and the values
     // checked here are the values used below.
-    let requester: unknown;
-    let audience: unknown;
-    let chosenOperationId: unknown;
+    let requester: string;
+    let audience: string;
     try {
       const expected: ExpectedBinding = binding({ args: deepFreeze(argsCopy), call: Object.freeze({ ...call }) });
       if (!isPlainObject(expected)) throw new TypeError('binding did not return an object');
-      requester = expected.requester;
-      audience = expected.audience;
-      chosenOperationId = expected.operationId;
-    } catch (error) {
-      return blocked('binding_failed', `binding threw: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    if (!nonEmpty(requester) || !nonEmpty(audience)) {
-      return blocked('binding_failed', 'binding must return a non-empty requester and audience');
-    }
-    if (chosenOperationId !== undefined) {
-      if (!nonEmpty(chosenOperationId)) return blocked('binding_failed', 'binding returned an empty or non-string operationId');
-      operationId = chosenOperationId;
-    } else {
-      try {
-        operationId = operationIdFor(call);
-      } catch (error) {
-        return blocked('binding_failed', error instanceof Error ? error.message : String(error));
+      const readRequester: unknown = expected.requester;
+      const readAudience: unknown = expected.audience;
+      const readOperationId: unknown = expected.operationId;
+      if (!nonEmpty(readRequester) || !nonEmpty(readAudience)) {
+        throw new TypeError('binding must return a non-empty requester and audience');
       }
+      if (readOperationId !== undefined && !nonEmpty(readOperationId)) {
+        throw new TypeError('binding returned an empty or non-string operationId');
+      }
+      requester = readRequester;
+      audience = readAudience;
+      operationId = readOperationId ?? operationIdFor(call);
+    } catch (error) {
+      return blocked('binding_failed', `binding failed: ${describeError(error)}`);
     }
 
     let result;
@@ -358,6 +362,16 @@ function report(
     }
   } catch {
     // ignored by design
+  }
+}
+
+/** Text for the operator's log. Never throws, whatever was thrown. */
+function describeError(error: unknown): string {
+  try {
+    if (error instanceof Error) return String(error.message);
+    return String(error);
+  } catch {
+    return 'an exception that could not be described';
   }
 }
 
