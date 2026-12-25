@@ -29,6 +29,18 @@ entries are headed per package, plus the unpublished hosted-verify Worker:
 Contract verifier addresses and circuit artifacts are versioned separately
 under `contracts/deployments/` and `circuits/build/`.
 
+## @bolyra/openclaw 0.3.3 (2026-12-25)
+
+### Changed
+
+- Raised the `@bolyra/sdk` dependency from `^0.4.0` in published 0.3.2 to `^0.6.2`. A fresh npm
+  install of 0.3.2 resolves SDK 0.4.1, which has the crypto-initialization race fixed in 0.6.2.
+  Concurrent initialization could throw `TypeError: Cannot read properties of null`. The adapter's
+  source and exports are unchanged.
+- Removed the redundant `@bolyra/sdk` peer dependency (`>=0.4.0`). The SDK remains a regular
+  dependency. Applications pinned to an older, incompatible SDK version can receive two copies.
+  Applications whose SDK range permits `^0.6.2` can share a compatible installation.
+
 ## @bolyra/receipts 0.12.1, 0.11.1, 0.10.1, 0.9.1, 0.8.1, 0.7.1 (2026-11-22)
 
 ### Security
