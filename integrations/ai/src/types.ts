@@ -42,7 +42,10 @@ export interface BolyraAIConfig {
   /** Human identity for mutual handshake (optional in gateway mode). */
   humanIdentity?: HumanIdentity;
 
-  /** Gateway mode: route tool calls through a Bolyra gateway. */
+  /**
+   * Gateway mode: sets `Bearer <apiKey>`, or `Bearer gateway-anonymous` when
+   * no key is supplied. The wrapper never contacts `url`.
+   */
   gateway?: BolyraGatewayConfig;
 
   /** Per-tool permission requirements (tool name to minimum Permission). */
@@ -80,9 +83,15 @@ export interface BolyraServerConfig {
   toolPolicy?: Record<string, BolyraToolPolicy>;
   /** Dev mode: accept mock proofs. */
   devMode?: boolean;
-  /** Custom credential resolver for production verification. */
+  /**
+   * Resolves a credential commitment to the credential to verify against.
+   * Required unless `devMode` is true; without it verification throws.
+   */
   resolveCredential?: (commitment: string) => Promise<AgentCredential | null>;
-  /** Nonce store for replay protection (default: in-memory). */
+  /**
+   * Nonce store for replay protection. No default. When omitted, previously
+   * used nonces are not tracked.
+   */
   nonceStore?: NonceStore;
   /** SDK config passthrough. */
   sdkConfig?: BolyraConfig;
