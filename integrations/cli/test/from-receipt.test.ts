@@ -3,6 +3,7 @@
  * operator to `bolyra run` with a file `bolyra run` rejects.
  */
 
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -61,6 +62,47 @@ describe('bolyra dev from-receipt — generated instructions', () => {
     expect(script).toContain('@bolyra/shield');
     // bolyra run listens on IPv4 loopback.
     expect(script).toContain('ENDPOINT="${BOLYRA_ENDPOINT:-http://127.0.0.1:4100}"');
+  });
+
+  // The summary prints `bash <output-dir>/replay-test.sh`, i.e. it is run from
+  // outside the fixture directory. The script must find dev-bundles.json next
+  // to itself, not in the caller's working directory.
+  it('replay-test.sh sends a dev bundle when invoked from outside the fixture directory', async () => {
+    await generate();
+    const scriptPath = path.join(dir, 'fixtures', 'replay-test.sh');
+
+    // Stub curl: record its arguments instead of making a request.
+    const bin = path.join(dir, 'bin');
+    const record = path.join(dir, 'curl-args.txt');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(
+      path.join(bin, 'curl'),
+      `#!/bin/sh\nfor a in "$@"; do printf '%s\\0' "$a" >> "${record}"; done\n`,
+      { mode: 0o755 },
+    );
+
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'bolyra-elsewhere-'));
+    try {
+      const res = spawnSync('bash', [scriptPath], {
+        cwd: elsewhere,
+        env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+        encoding: 'utf-8',
+      });
+      expect(res.status).toBe(0);
+      expect(res.stderr).not.toContain('No such file');
+
+      const args = fs.readFileSync(record, 'utf-8').split('\0');
+      const auth = args.find((a) => a.startsWith('Authorization: Bolyra '));
+      expect(auth).toBeDefined();
+      const encoded = auth!.slice('Authorization: Bolyra '.length);
+      // A header value cannot contain a line break.
+      expect(encoded).not.toMatch(/\s/);
+      const bundle = JSON.parse(Buffer.from(encoded, 'base64').toString('utf-8'));
+      expect(bundle._dev).toBe(true);
+      expect(bundle.agentProof.publicSignals).toHaveLength(4);
+    } finally {
+      fs.rmSync(elsewhere, { recursive: true, force: true });
+    }
   });
 
   it('the summary and help say shield.yaml is for Shield and is not a bolyra run policy', async () => {

@@ -274,6 +274,9 @@ function generateReplayScript(receipts: ReceiptEntry[], tools: Map<string, ToolI
     '#   bash replay-test.sh',
     '',
     'ENDPOINT="${BOLYRA_ENDPOINT:-http://127.0.0.1:4100}"',
+    '# dev-bundles.json sits next to this script. Resolve it from the script\'s own',
+    '# directory so the script works from any working directory.',
+    'SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"',
     '',
   ];
 
@@ -294,7 +297,7 @@ function generateReplayScript(receipts: ReceiptEntry[], tools: Map<string, ToolI
     lines.push(`echo "Test ${testNum}: ${tool} (expect ${r.decision})"`);
 
     if (r.decision === 'allow') {
-      lines.push(`BUNDLE=$(cat dev-bundles.json | python3 -c "import sys,json; d=json.load(sys.stdin); k=[k for k in d if d[k]['bitmask']>=${bitmask}]; print(json.dumps(d[k[0]]['bundle']) if k else '{}')" | base64)`);
+      lines.push(`BUNDLE=$(cat "$SCRIPT_DIR/dev-bundles.json" | python3 -c "import sys,json; d=json.load(sys.stdin); k=[k for k in d if d[k]['bitmask']>=${bitmask}]; print(json.dumps(d[k[0]]['bundle']) if k else '{}')" | base64 | tr -d '\\n')`);
       lines.push(`curl -s -X POST "$ENDPOINT" \\`);
       lines.push(`  -H "Content-Type: application/json" \\`);
       lines.push(`  -H "Authorization: Bolyra $BUNDLE" \\`);
