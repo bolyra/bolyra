@@ -13,7 +13,7 @@
  *
  * Known limitation: --file is not a reliable live tail. After each read it
  * re-opens the file at its current size (see startTailing), so lines appended
- * between polling attempts, or while a read is in progress, are skipped. Pipe
+ * between polling attempts, or while a read is in progress, can be skipped. Pipe
  * stdin for a live inventory.
  */
 
@@ -31,7 +31,12 @@ export const OPERATOR_DECISION_REQUIRED = 'OPERATOR_DECISION_REQUIRED';
 /** Distinct deny reasons kept per tool; further ones are counted together. */
 const MAX_REASONS_PER_TOOL = 20;
 const OTHER_REASONS = '(other reasons)';
-const UNKNOWN_TOOL = '(unknown)';
+/**
+ * Display label for requests that carried no usable tool name. Display only:
+ * it is never a key in the tool map, so a tool literally named "(unknown)"
+ * stays a tool of its own.
+ */
+const UNNAMED_LABEL = '(unknown)';
 
 const HELP = `
 bolyra observe — live activity viewer for bolyra run
@@ -65,7 +70,7 @@ mode: that is the --dev flag of bolyra run.
 
 Limitation: --file is not a reliable live tail. After each read it re-opens
 the file at its current size, so lines appended between polling attempts, or
-while a read is in progress, are skipped and a live inventory can undercount.
+while a read is in progress, can be skipped and a live inventory can undercount.
 For a live inventory, pipe stdin. A file that is no longer being written is
 read in full.
 `.trim();
@@ -114,7 +119,10 @@ export async function run(argv: string[]): Promise<void> {
   const suggestPolicy = parsed.values['suggest-policy'] as boolean;
   const outputPath = parsed.values.output as string | undefined;
 
+  // Named tools, keyed by the exact name sent. Requests with no usable name
+  // are counted in `unnamed`, never under a key of this map.
   const toolStats = new Map<string, ToolStats>();
+  const unnamed: ToolStats = { allowed: 0, denied: 0, denyReasons: new Map() };
   let totalAllow = 0;
   let totalDeny = 0;
 
@@ -159,9 +167,9 @@ export async function run(argv: string[]): Promise<void> {
     const rl = readline.createInterface({ input: process.stdin });
     rl.on('line', (line) => processLine(line, toolStats));
     rl.on('close', () => {
-      printSummary(toolStats, totalAllow, totalDeny);
-      if (suggestPolicy) printInventory(toolStats);
-      if (outputPath) writePolicyFile(outputPath, toolStats);
+      printSummary(toolStats, unnamed, totalAllow, totalDeny);
+      if (suggestPolicy) printInventory(toolStats, unnamed);
+      if (outputPath) writePolicyFile(outputPath, toolStats, unnamed);
     });
   }
 
@@ -181,17 +189,20 @@ export async function run(argv: string[]): Promise<void> {
     // Receipt lines are untrusted input: the tool name is whatever a caller sent.
     const tool = typeof receipt.toolName === 'string' && receipt.toolName !== ''
       ? receipt.toolName
-      : UNKNOWN_TOOL;
-    const shown = oneLine(tool);
+      : undefined;
+    const shown = oneLine(tool ?? UNNAMED_LABEL);
     const ts = typeof receipt.timestamp === 'string' || typeof receipt.timestamp === 'number'
       ? oneLine(new Date(receipt.timestamp).toLocaleTimeString('en-US', { hour12: false }))
       : '--:--:--';
 
     // Update stats
-    let st = stats.get(tool);
-    if (!st) {
-      st = { allowed: 0, denied: 0, denyReasons: new Map() };
-      stats.set(tool, st);
+    let st: ToolStats;
+    if (tool === undefined) {
+      st = unnamed;
+    } else {
+      const existing = stats.get(tool);
+      st = existing ?? { allowed: 0, denied: 0, denyReasons: new Map() };
+      if (!existing) stats.set(tool, st);
     }
 
     if (receipt.decision === 'allow') {
@@ -215,9 +226,9 @@ export async function run(argv: string[]): Promise<void> {
   // Handle Ctrl+C gracefully
   process.on('SIGINT', () => {
     console.log('\n');
-    printSummary(toolStats, totalAllow, totalDeny);
-    if (suggestPolicy) printInventory(toolStats);
-    if (outputPath) writePolicyFile(outputPath, toolStats);
+    printSummary(toolStats, unnamed, totalAllow, totalDeny);
+    if (suggestPolicy) printInventory(toolStats, unnamed);
+    if (outputPath) writePolicyFile(outputPath, toolStats, unnamed);
     process.exit(0);
   });
 }
@@ -226,7 +237,11 @@ function pad(s: string, width: number): string {
   return s.padEnd(width);
 }
 
-function printSummary(stats: Map<string, ToolStats>, allow: number, deny: number) {
+function hasRequests(st: ToolStats | undefined): st is ToolStats {
+  return st !== undefined && st.allowed + st.denied > 0;
+}
+
+function printSummary(stats: Map<string, ToolStats>, unnamed: ToolStats, allow: number, deny: number) {
   console.log('Summary');
   console.log(`  Total: ${allow + deny} requests (${allow} allowed, ${deny} denied)`);
   console.log('');
@@ -234,6 +249,9 @@ function printSummary(stats: Map<string, ToolStats>, allow: number, deny: number
   console.log('-'.repeat(50));
   for (const [tool, st] of stats) {
     console.log(pad(oneLine(tool), 30) + pad(String(st.allowed), 10) + pad(String(st.denied), 10));
+  }
+  if (hasRequests(unnamed)) {
+    console.log(pad(UNNAMED_LABEL, 30) + pad(String(unnamed.allowed), 10) + pad(String(unnamed.denied), 10));
   }
 }
 
@@ -257,11 +275,10 @@ function formatReasons(st: ToolStats): string[] {
  * emitted as JSON-quoted keys (valid YAML double-quoted scalars) and
  * observations only as single-line comments.
  */
-export function renderPolicySkeleton(stats: Map<string, ToolStats>): string {
-  const named = namedTools(stats);
-  const unknown = stats.get(UNKNOWN_TOOL);
-  const unknownNote = unknown
-    ? [`# ${unknown.allowed + unknown.denied} observed request(s) carried no usable tool name and are not listed.`, '']
+export function renderPolicySkeleton(stats: Map<string, ToolStats>, unnamed?: ToolStats): string {
+  const named = [...stats.entries()];
+  const unknownNote = hasRequests(unnamed)
+    ? [`# ${unnamed.allowed + unnamed.denied} observed request(s) carried no usable tool name and are not listed.`, '']
     : [];
 
   if (named.length === 0) {
@@ -313,11 +330,7 @@ export function renderPolicySkeleton(stats: Map<string, ToolStats>): string {
   return lines.join('\n') + '\n';
 }
 
-function namedTools(stats: Map<string, ToolStats>): Array<[string, ToolStats]> {
-  return [...stats.entries()].filter(([tool]) => tool !== UNKNOWN_TOOL);
-}
-
-function printInventory(stats: Map<string, ToolStats>) {
+function printInventory(stats: Map<string, ToolStats>, unnamed: ToolStats) {
   console.log('\nTool inventory (observed traffic; not a recommendation)\n');
   console.log(pad('TOOL', 30) + pad('ALLOWED', 10) + pad('DENIED', 10) + 'DENY REASONS');
   console.log('-'.repeat(90));
@@ -328,18 +341,25 @@ function printInventory(stats: Map<string, ToolStats>) {
       (reasons.length > 0 ? reasons.join(', ') : '-'),
     );
   }
+  if (hasRequests(unnamed)) {
+    const reasons = formatReasons(unnamed);
+    console.log(
+      pad(UNNAMED_LABEL, 30) + pad(String(unnamed.allowed), 10) + pad(String(unnamed.denied), 10) +
+      (reasons.length > 0 ? reasons.join(', ') : '-'),
+    );
+  }
   console.log(
-    namedTools(stats).length === 0
+    stats.size === 0
       ? '\nPolicy skeleton (no named tool was observed; this is a deny-all policy):\n'
       : '\nPolicy skeleton (every tool needs your decision before bolyra run accepts it):\n',
   );
-  console.log(renderPolicySkeleton(stats));
+  console.log(renderPolicySkeleton(stats, unnamed));
 }
 
-function writePolicyFile(outPath: string, stats: Map<string, ToolStats>) {
-  fs.writeFileSync(outPath, renderPolicySkeleton(stats));
+function writePolicyFile(outPath: string, stats: Map<string, ToolStats>, unnamed: ToolStats) {
+  fs.writeFileSync(outPath, renderPolicySkeleton(stats, unnamed));
   console.log(`\nPolicy skeleton written to ${outPath}`);
-  if (namedTools(stats).length === 0) {
+  if (stats.size === 0) {
     console.log('No named tool was observed. The file is a deny-all policy: every tool call is denied.');
     return;
   }

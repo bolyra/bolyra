@@ -222,6 +222,36 @@ describe('bolyra observe --suggest-policy', () => {
     expect(out).toMatch(/\(unknown\)\s+0\s+2\b/);
   });
 
+  // "(unknown)" is only a display label for requests with no usable tool
+  // name. A tool that is literally named "(unknown)" is a tool like any other.
+  it('keeps a tool literally named "(unknown)" in the skeleton, separate from unnamed requests', async () => {
+    const file = path.join(dir, 'shield.yaml');
+    const out = await observe(['--suggest-policy', '--output', file], [
+      { decision: 'allow', toolName: '(unknown)', did: 'did:bolyra:dev:0x7b', score: 100 },
+      { decision: 'deny', toolName: '(unknown)', reason: 'missing proof' },
+      { decision: 'deny', reason: 'missing proof' },
+      { decision: 'deny', toolName: 42, reason: 'missing proof' },
+      { decision: 'deny', toolName: { nested: true }, reason: 'missing proof' },
+    ]);
+
+    const text = fs.readFileSync(file, 'utf-8');
+    expect(parseYaml(text)).toEqual({
+      defaultDeny: true,
+      tools: { '(unknown)': { requireBitmask: PLACEHOLDER } },
+    });
+    expect(text).toContain('  "(unknown)":');
+    expect(text).toContain('# observed: 1 allowed, 1 denied');
+    // The three unnamed requests are counted on their own and are not a policy entry.
+    expect(text).toContain('# 3 observed request(s) carried no usable tool name and are not listed.');
+    expect(text).toContain('NOT usable as written');
+
+    // Both rows appear in the tables with their own counts.
+    expect(out).toContain('Total: 5 requests (1 allowed, 4 denied)');
+    expect(out).toMatch(/^\(unknown\)\s+1\s+1\b/m);
+    expect(out).toMatch(/^\(unknown\)\s+0\s+3\b/m);
+    expect(out).toContain('Review each permission or remove the tool');
+  });
+
   it('writes a skeleton that denies everything when no tool was observed', async () => {
     const file = path.join(dir, 'shield.yaml');
     await observe(['--output', file], ['not json', { unrelated: true }]);
