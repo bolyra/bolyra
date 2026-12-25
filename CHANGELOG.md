@@ -173,7 +173,10 @@ demonstrated. Mandates written by `bolyra mandate issue` are unaffected.
 - The CLI's private worker-to-parent verdict channel and proof envelope validation (the SDK's
   `validateEnvelope`).
 
-## hosted-verify (not yet deployed)
+## hosted-verify (deployed 2026-12-25)
+
+Deployed to staging (version `83d15790`) and to the production design-partner preview (version
+`d38bd3eb`) from commit `50ad539`; see the table in `pilot/RUNBOOK.md`.
 
 ### Fixed
 

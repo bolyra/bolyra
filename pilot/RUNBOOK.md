@@ -780,6 +780,8 @@ becomes the new floor (recorded at the OPS step, in the table below).
 | production | 07a5a031-c64d-4a7e-930a-cb18b3c533e1 | 2026-09-24 | 6aa8be6b | `deploy:prod` verify-deploy: auth boundary ok, version bound after 2 polls; canary leg NOT run (no bolyra-canary tenant yet — enforcement not verified on production until it exists); floor unchanged |
 | production | 7a224328-07df-4a1a-a787-a4e3e9ed0928 (Secret Change on 07a5a031's code) | 2026-09-25 | 6aa8be6b | `tenant.sh add bolyra-canary` sync; `verify-deploy --tenant bolyra-canary`: auth boundary + canary ABSENT→ACTIVE→REVOKED all ok, cleanup 204 — **enforcement verified on production**; floor unchanged |
 | production | 0d75ed6f-8696-42c2-94cb-16aaa43f0de8 (Secret Change on 07a5a031's code) | 2026-09-25 | 6aa8be6b | `tenant.sh remove bolyra-smoke` sync (tenant_count 1, tokens deleted, registry object retained); `verify-deploy --tenant bolyra-canary` all ok again; floor unchanged |
+| staging | 83d15790-f78f-4f64-9262-121124739afe | 2026-12-25 | 50ad539 | `deploy:staging` verify-deploy: auth boundary + canary ABSENT→ACTIVE→REVOKED (tenant bolyra-staging) all ok; managed-revocation example 22/22 (2026-12-25, tenant bolyra-staging, fixture key) |
+| production | d38bd3eb-552c-4f2a-ba2b-2656c33b61f1 | 2026-12-25 | 50ad539 | `deploy:prod` verify-deploy: auth boundary + canary ABSENT→ACTIVE→REVOKED (tenant bolyra-canary) all ok; no example run in production; dispatched `hosted-verify-health` run succeeded. Strict bundle and request parsing (#264). Previous version 0d75ed6f |
 
 ## Out of scope — waits for a real pilot
 
