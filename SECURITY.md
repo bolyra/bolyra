@@ -128,7 +128,7 @@ auditors can independently confirm our reasoning.
   the `circom_tester` subtree, so installs and CI use the patched version
   even for the dev-only path.
 
-- **`axios`, `lodash`, `undici`, `uuid` advisories in `contracts/`.** These
+- **`lodash`, `undici`, `uuid` advisories in `contracts/`.** These
   are reachable only through `@nomicfoundation/hardhat-toolbox` and its
   transitive dependencies. The contracts package is a development-only
   Hardhat workspace; none of these dependencies ship in any published
