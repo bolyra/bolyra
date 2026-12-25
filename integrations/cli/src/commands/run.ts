@@ -324,8 +324,8 @@ export async function run(argv: string[]): Promise<void> {
       }
 
       // Verify + policy. Anything thrown here is a denial: the caller gets a
-      // JSON-RPC error and the call is not forwarded. The error text goes to
-      // the stderr decision log only.
+      // JSON-RPC error and the call is not forwarded. The error text is not
+      // returned or logged.
       const toolName = msg?.params?.name ?? '';
       let authCtx: Awaited<ReturnType<typeof verifyBundle>>;
       try {
@@ -355,12 +355,17 @@ export async function run(argv: string[]): Promise<void> {
           return;
         }
       } catch (err) {
-        const detail = err instanceof Error ? err.message : String(err);
         if (!res.headersSent) {
           res.writeHead(500, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32603, message: 'Bolyra auth error: verification could not be completed; request denied' } }));
         }
-        process.stderr.write(JSON.stringify({ decision: 'deny', toolName: msg?.params?.name, reason: `verifier error: ${detail}`, timestamp: new Date().toISOString() }) + '\n');
+        // Stable reason only. Decision lines are exported and copied into
+        // other files (bolyra observe), and an exception message can carry
+        // caller-supplied input, so the message is not written anywhere. A
+        // separate plain-text line names the error class for the operator.
+        process.stderr.write(JSON.stringify({ decision: 'deny', toolName: msg?.params?.name, reason: 'verifier_error', timestamp: new Date().toISOString() }) + '\n');
+        const errorClass = err instanceof Error && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(err.name) ? err.name : 'unknown';
+        process.stderr.write(`bolyra run: verifier error (${errorClass}); detail withheld\n`);
         return;
       }
 

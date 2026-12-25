@@ -268,10 +268,17 @@ describe('bolyra run — production mode fails closed', () => {
       // The internal error text is not returned to the caller.
       expect(JSON.stringify(res.body)).not.toContain('secret-internal-detail');
 
+      // The decision stream carries a stable reason. The exception text is
+      // not written anywhere: decision lines are exported and copied into
+      // other files (bolyra observe), and may contain caller-supplied input.
       const denies = decisions(h).filter((d) => d.decision === 'deny');
       expect(denies).toHaveLength(1);
       expect(denies[0].toolName).toBe('read_file');
-      expect(denies[0].reason).toContain('secret-internal-detail');
+      expect(denies[0].reason).toBe('verifier_error');
+      expect(h.stderr.join('\n')).not.toContain('secret-internal-detail');
+      expect(h.stdout.join('\n')).not.toContain('secret-internal-detail');
+      // A plain (non-JSON) diagnostic line names the error class only.
+      expect(h.stderr.join('\n')).toContain('bolyra run: verifier error (Error); detail withheld');
       expect(decisions(h).some((d) => d.decision === 'allow')).toBe(false);
 
       // The process is still serving requests.
