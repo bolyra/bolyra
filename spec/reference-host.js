@@ -90,7 +90,15 @@ function run(request) {
     if (timedOut) return finish({ decision: 'deny', failure_class: 'timeout' });
     if (signal) return finish({ decision: 'deny', failure_class: 'signal_death' });
     if (code !== 0) return finish({ decision: 'deny', failure_class: 'nonzero_exit' });
-    return decide(out.toString('utf8'), finish);
+    // §5.2: stdout must be valid JSON, and JSON text is UTF-8. A lossy decode
+    // (`Buffer.toString('utf8')`) would turn an invalid byte into U+FFFD and let
+    // an otherwise well-formed verdict through, so decode strictly and fail
+    // closed. `ignoreBOM: true` keeps a byte order mark in the text, exactly as
+    // the lossy decode did; whitespace handling is unchanged.
+    let text;
+    try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(out); }
+    catch (e) { return finish({ decision: 'deny', failure_class: 'unparseable_stdout' }); }
+    return decide(text, finish);
   });
 
   // Feed the request and close stdin (§2). Swallow EPIPE from a verifier that

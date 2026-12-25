@@ -102,6 +102,25 @@ provenance attestation and no release tag.
 - The approval boundary checks added on main before any release now live in `@bolyra/approvals`; they
   were never part of a published `@bolyra/receipts`.
 
+## Reference hosts (`spec/`, vendored into `@bolyra/evc-conformance`, unreleased)
+
+### Fixed
+
+- `spec/reference-host.js` and `spec/reference-host-rs` decoded a verifier's stdout with a lossy
+  UTF-8 decode, so an otherwise well-formed verdict containing bytes that are not valid UTF-8 was
+  read with U+FFFD in their place and accepted. Both hosts now decode strictly and fail closed with
+  `failure_class: unparseable_stdout` (contract §5.2: stdout must be valid JSON). Whitespace handling
+  around the object, the failure-class precedence and the 30 public `host_behavior` vectors are
+  unchanged. No contract text or vector-set version changes.
+- The vendored copy in `integrations/evc-conformance/vendor/reference-host.js` and `MANIFEST.json`
+  are regenerated. No `@bolyra/evc-conformance` release is cut by this change; the published 0.7.0
+  carries the earlier host.
+
+### Tests
+
+- `spec/reference-host.test.js` (new, dependency-free `node --test`) and new unit tests in
+  `spec/reference-host-rs/src/lib.rs`; CI now runs both, including `cargo test` for the Rust host.
+
 ## @bolyra/cli (Unreleased) and hosted-verify (not yet deployed)
 
 ### Fixed
