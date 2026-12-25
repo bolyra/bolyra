@@ -26,8 +26,8 @@ const MARKER_TEXT = [
   'This checkout contains unreleased approval evidence commands.',
   'Do not publish @bolyra/receipts from this checkout while RELEASE_HOLD exists.',
   'Remove this file only in a reviewed release PR.',
-  'Maintenance fixes for the published 0.12.1 line must ship from a branch',
-  'based on @bolyra/receipts@0.12.1.',
+  'Maintenance fixes for the published 0.12.2 line must ship from a branch',
+  'based on @bolyra/receipts@0.12.2.',
   '',
 ].join('\n');
 
