@@ -239,6 +239,29 @@ bolyra dev --permissions 0x07 --expiry 1750000000 --out dev-identities.json
 
 **WARNING:** Dev identities use fixed seeds. Never use in production.
 
+### Observe decisions and inventory tools (`bolyra observe`)
+
+`bolyra observe` reads the allow/deny decision lines that `bolyra run` writes
+to stderr (NDJSON) from stdin or `--file`, and prints them as they arrive.
+
+```bash
+bolyra run [options] -- <server command> 2>&1 | bolyra observe --suggest-policy --output shield.yaml
+```
+
+`--suggest-policy` prints a tool inventory when input ends (or on Ctrl+C): each
+observed tool with its allow and deny counts and the recorded deny reasons,
+followed by a policy skeleton. `--output <path>` writes the skeleton to a file.
+
+The inventory is a record of traffic, not a recommendation. No permission is
+inferred from it: a tool that was allowed or denied shows what callers tried,
+not what they should be permitted to do. In the skeleton every tool is set to
+`requireBitmask: OPERATOR_DECISION_REQUIRED`. That placeholder is not a valid
+bitmask, so `bolyra run --policy` refuses the file until you replace each one
+with a value you chose, or delete the tool. The skeleton sets
+`defaultDeny: true` and contains no `devMode` setting. Tool names come from
+request traffic, including denied and unauthenticated requests, so delete any
+you do not recognise.
+
 ## Credential Store
 
 Credentials are stored locally at `~/.bolyra/credentials/`. Each credential is a JSON file named by its commitment hash prefix.
