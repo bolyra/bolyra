@@ -6,7 +6,10 @@
  * listener and the child through spies and turns process.exit into a throw.
  */
 
+import * as fs from 'fs';
 import * as http from 'http';
+import * as os from 'os';
+import * as path from 'path';
 import { once } from 'events';
 import type { AddressInfo } from 'net';
 import type { ChildProcess } from 'child_process';
@@ -262,6 +265,138 @@ describe('bolyra run — production mode fails closed', () => {
     } finally {
       process.removeListener('unhandledRejection', onUnhandled);
       jest.dontMock('@bolyra/mcp');
+    }
+  });
+});
+
+describe('bolyra run --policy', () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bolyra-run-policy-'));
+  });
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  function policyFile(yaml: string): string {
+    const p = path.join(dir, 'shield.yaml');
+    fs.writeFileSync(p, yaml);
+    return p;
+  }
+
+  const DEFAULT_DENY = [
+    'defaultDeny: true',
+    'tools:',
+    '  read_file:',
+    '    requireBitmask: 1',
+    '  list_dir: {}',
+    '',
+  ].join('\n');
+
+  it('defaultDeny: true denies a verified call to a tool that is not in the policy', async () => {
+    const h = await startRun(['--dev', '--port', '0', '--policy', policyFile(DEFAULT_DENY)]);
+
+    const res = await post(h.port, toolCall('delete_file', devBundle(0xff)));
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe(-32001);
+    expect(res.body.error.message).toContain('defaultDeny');
+    expect(res.body.result).toBeUndefined();
+    expect(decisions(h)).toEqual([
+      expect.objectContaining({ decision: 'deny', toolName: 'delete_file', reason: 'defaultDeny: tool not in policy' }),
+    ]);
+  });
+
+  it('defaultDeny: true still allows listed tools and still enforces their bitmask', async () => {
+    const h = await startRun(['--dev', '--port', '0', '--policy', policyFile(DEFAULT_DENY)]);
+
+    const listed = await post(h.port, toolCall('read_file', devBundle(1)));
+    expect(listed.status).toBe(200);
+    expect(listed.body.result).toEqual({ echoed: 'tools/call', name: 'read_file' });
+
+    // Listed with no requireBitmask: membership alone is the decision.
+    const membershipOnly = await post(h.port, toolCall('list_dir', devBundle(1)));
+    expect(membershipOnly.status).toBe(200);
+
+    const underPrivileged = await post(h.port, toolCall('read_file', devBundle(2)));
+    expect(underPrivileged.status).toBe(403);
+    expect(underPrivileged.body.error.message).toContain('requires permissions');
+  });
+
+  it.each(['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'valueOf'])(
+    'defaultDeny: true does not treat inherited property name %s as a listed tool',
+    async (name) => {
+      const h = await startRun(['--dev', '--port', '0', '--policy', policyFile(DEFAULT_DENY)]);
+      const res = await post(h.port, toolCall(name, devBundle(0xff)));
+      expect(res.status).toBe(403);
+      expect(res.body.error.message).toContain('defaultDeny');
+    },
+  );
+
+  it.each([[['read_file']], [123], [{ toString: 'read_file' }], [null]])(
+    'defaultDeny: true denies a non-string tool name (%j)',
+    async (name) => {
+      const h = await startRun(['--dev', '--port', '0', '--policy', policyFile(DEFAULT_DENY)]);
+      const res = await post(h.port, toolCall(name, devBundle(0xff)));
+      expect(res.status).toBe(403);
+      expect(res.body.result).toBeUndefined();
+    },
+  );
+
+  it('without defaultDeny, unlisted tools are still allowed for verified callers', async () => {
+    const h = await startRun([
+      '--dev', '--port', '0', '--policy', policyFile('tools:\n  read_file:\n    requireBitmask: 1\n'),
+    ]);
+    const res = await post(h.port, toolCall('anything_else', devBundle(1)));
+    expect(res.status).toBe(200);
+
+    const explicitFalse = await post(h.port, toolCall('constructor', devBundle(1)));
+    expect(explicitFalse.status).toBe(200);
+  });
+
+  it.each([
+    ['tools.<name>.minScore', 'tools:\n  read_file:\n    requireBitmask: 1\n    minScore: 80\n', 'minScore'],
+    ['tools.<name>.maxChainDepth', 'tools:\n  read_file:\n    maxChainDepth: 0\n', 'maxChainDepth'],
+    ['an unknown tool field', 'tools:\n  read_file:\n    requireBitmsk: 1\n', 'requireBitmsk'],
+    ['top-level devMode', 'devMode: true\ntools: {}\n', 'devMode'],
+    ['top-level nonce', 'nonce:\n  maxProofAge: 60\ntools: {}\n', 'nonce'],
+    ['a misspelled defaultDeny', 'default_deny: true\ntools: {}\n', 'default_deny'],
+    ['a non-boolean defaultDeny', 'defaultDeny: "true"\ntools: {}\n', 'defaultDeny'],
+    ['tools given as a list', 'tools:\n  - read_file\n', 'tools'],
+    ['a tool with no decision', 'tools:\n  read_file:\n', 'read_file'],
+    ['a placeholder requireBitmask', 'tools:\n  read_file:\n    requireBitmask: OPERATOR_DECISION_REQUIRED\n', 'requireBitmask'],
+    ['a negative requireBitmask', 'tools:\n  read_file:\n    requireBitmask: -1\n', 'requireBitmask'],
+    ['a fractional requireBitmask', 'tools:\n  read_file:\n    requireBitmask: 1.5\n', 'requireBitmask'],
+    ['a boolean requireBitmask', 'tools:\n  read_file:\n    requireBitmask: true\n', 'requireBitmask'],
+    ['an empty policy file', '', 'mapping'],
+    ['a policy that is not a mapping', '- defaultDeny\n', 'mapping'],
+  ])('refuses to start on %s', async (_label, yaml, expectedInMessage) => {
+    const file = policyFile(yaml);
+    let exit: unknown;
+    try {
+      await startRun(['--dev', '--port', '0', '--policy', file]);
+    } catch (err) {
+      exit = err;
+    }
+
+    expect(exit).toBeInstanceOf(ExitError);
+    expect((exit as ExitError).code).toBe(1);
+    const err = stderr.join('\n');
+    expect(err).toContain(`Error loading policy ${file}`);
+    expect(err).toContain(expectedInMessage);
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    expect((require('child_process').spawn as jest.Mock)).not.toHaveBeenCalled();
+  });
+
+  it('accepts the bitmask spellings BigInt accepts (decimal, 0x, 0b strings)', async () => {
+    const h = await startRun([
+      '--dev', '--port', '0', '--policy',
+      policyFile('tools:\n  a:\n    requireBitmask: 3\n  b:\n    requireBitmask: "0x3"\n  c:\n    requireBitmask: "0b11"\n'),
+    ]);
+    for (const name of ['a', 'b', 'c']) {
+      expect((await post(h.port, toolCall(name, devBundle(1)))).status).toBe(403);
+      expect((await post(h.port, toolCall(name, devBundle(3)))).status).toBe(200);
     }
   });
 });

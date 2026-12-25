@@ -33,7 +33,7 @@ Usage:
 Options:
   --port <n>       HTTP port on 127.0.0.1 (default: 4100)
   --dev            Dev mode (mock verification, no real ZKP). Required: see below
-  --policy <path>  Shield policy YAML file
+  --policy <path>  Policy YAML file (supported fields below)
   --help           Show this help
 
 The HTTP listener binds to 127.0.0.1 (loopback) only.
@@ -43,11 +43,96 @@ This command has no credential resolver, so it cannot verify production
 dev bundles with mock verification and is for local testing only. For
 production verification, use @bolyra/mcp with a resolveCredential.
 
+Policy file. Only these fields are supported. Any other field, including
+minScore and maxChainDepth, is a startup error rather than being ignored:
+  defaultDeny: <true|false>     true = deny every tool not listed under tools
+  tools:
+    <tool name>:
+      requireBitmask: <int>     permission bits the caller must hold
+    <tool name>: {}             listed, no bitmask requirement
+
 Examples:
   bolyra run --dev -- npx @modelcontextprotocol/server-filesystem /tmp
   bolyra run --port 8787 --dev -- node my-server.js
   bolyra run --dev --policy shield.yaml -- npx some-mcp-server
 `.trim();
+
+/** The subset of a Shield policy file that `bolyra run` enforces. */
+export interface RunPolicy {
+  /** true = a tool that is not an own key of `tools` is denied. */
+  defaultDeny: boolean;
+  /** Null-prototype map, so inherited names (`constructor`, `__proto__`) never match. */
+  tools: Record<string, { requireBitmask?: bigint }>;
+}
+
+const POLICY_TOP_LEVEL_FIELDS = ['defaultDeny', 'tools'];
+const POLICY_TOOL_FIELDS = ['requireBitmask'];
+const POLICY_SUPPORTED =
+  'bolyra run supports only: defaultDeny (boolean) and tools.<name>.requireBitmask (non-negative integer)';
+
+function isPlainMapping(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function parseBitmask(value: unknown, tool: string): bigint {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
+    return BigInt(value);
+  }
+  if (typeof value === 'string' && /^(\d+|0x[0-9a-fA-F]+|0b[01]+|0o[0-7]+)$/.test(value)) {
+    return BigInt(value);
+  }
+  throw new Error(
+    `tools.${tool}.requireBitmask must be a non-negative integer, got ${JSON.stringify(value)}`,
+  );
+}
+
+/**
+ * Validate a parsed policy document. Throws on anything `bolyra run` does not
+ * enforce: a field that is accepted but ignored reads as a control that is in
+ * force when it is not.
+ */
+export function parseRunPolicy(config: unknown): RunPolicy {
+  if (!isPlainMapping(config)) {
+    throw new Error(`policy must be a YAML mapping. ${POLICY_SUPPORTED}`);
+  }
+  for (const key of Object.keys(config)) {
+    if (!POLICY_TOP_LEVEL_FIELDS.includes(key)) {
+      throw new Error(`unsupported policy field "${key}". ${POLICY_SUPPORTED}`);
+    }
+  }
+
+  let defaultDeny = false;
+  if (Object.hasOwn(config, 'defaultDeny')) {
+    if (typeof config.defaultDeny !== 'boolean') {
+      throw new Error(`defaultDeny must be true or false, got ${JSON.stringify(config.defaultDeny)}`);
+    }
+    defaultDeny = config.defaultDeny;
+  }
+
+  const tools: RunPolicy['tools'] = Object.create(null);
+  if (Object.hasOwn(config, 'tools')) {
+    if (!isPlainMapping(config.tools)) {
+      throw new Error('tools must be a mapping of tool name to policy');
+    }
+    for (const [name, pol] of Object.entries(config.tools)) {
+      if (!isPlainMapping(pol)) {
+        throw new Error(
+          `tools.${name} must be a mapping: set requireBitmask, or use {} to list the tool with no bitmask requirement`,
+        );
+      }
+      for (const key of Object.keys(pol)) {
+        if (!POLICY_TOOL_FIELDS.includes(key)) {
+          throw new Error(`unsupported policy field "tools.${name}.${key}". ${POLICY_SUPPORTED}`);
+        }
+      }
+      tools[name] = Object.hasOwn(pol, 'requireBitmask')
+        ? { requireBitmask: parseBitmask(pol.requireBitmask, name) }
+        : {};
+    }
+  }
+
+  return { defaultDeny, tools };
+}
 
 export async function run(argv: string[]): Promise<void> {
   // Split on '--' to separate bolyra args from server command
@@ -85,25 +170,19 @@ export async function run(argv: string[]): Promise<void> {
   const policyPath = parsed.values.policy as string | undefined;
 
   // Load policy if provided
-  let toolPolicy: Record<string, { requireBitmask: bigint }> = {};
+  let policy: RunPolicy = { defaultDeny: false, tools: Object.create(null) };
   if (policyPath) {
     try {
       const fs = await import('fs');
       const { parse } = await import('yaml');
       const raw = fs.readFileSync(policyPath, 'utf-8');
-      const config = parse(raw);
-      if (config?.tools) {
-        for (const [name, pol] of Object.entries(config.tools as Record<string, any>)) {
-          if (pol?.requireBitmask !== undefined) {
-            toolPolicy[name] = { requireBitmask: BigInt(pol.requireBitmask) };
-          }
-        }
-      }
+      policy = parseRunPolicy(parse(raw));
     } catch (err) {
       console.error(`Error loading policy ${policyPath}: ${(err as Error).message}`);
       process.exit(1);
     }
   }
+  const toolPolicy = policy.tools;
 
   // Lazy-import verification from @bolyra/mcp
   const { verifyBundle, checkToolPolicy, MemoryNonceStore } = await import('@bolyra/mcp');
@@ -255,6 +334,15 @@ export async function run(argv: string[]): Promise<void> {
           return;
         }
 
+        // Default-deny: explicit membership only. Object.hasOwn on a string
+        // name, so inherited properties and coerced non-string names never match.
+        if (policy.defaultDeny && !(typeof toolName === 'string' && Object.hasOwn(toolPolicy, toolName))) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32001, message: 'Bolyra policy denied: tool not in policy (defaultDeny enabled)' } }));
+          process.stderr.write(JSON.stringify({ decision: 'deny', toolName, reason: 'defaultDeny: tool not in policy', timestamp: new Date().toISOString() }) + '\n');
+          return;
+        }
+
         // Check tool policy
         const decision = checkToolPolicy(toolName, authCtx, mcpConfig);
         if (!decision.allowed) {
@@ -295,7 +383,8 @@ export async function run(argv: string[]): Promise<void> {
     console.log(`  Server:       ${serverArgs.join(' ')}`);
     console.log(`  Shield:       enabled (${devMode ? 'dev' : 'production'} mode)`);
     console.log(`  Transport:    stdio → http`);
-    console.log(`  Policies:     ${policyCount > 0 ? `${policyCount} tools` : 'none (all verified calls pass)'}`);
+    const unlisted = policy.defaultDeny ? 'unlisted tools denied (defaultDeny)' : 'unlisted tools pass for verified callers';
+    console.log(`  Policies:     ${policyCount} tools, ${unlisted}`);
     console.log(`  Receipts:     stderr`);
     console.log(`  Health:       ${endpoint}/healthz`);
     console.log('');
