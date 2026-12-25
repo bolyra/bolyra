@@ -46,6 +46,9 @@ export const signerAddress = (signer: ReceiptSignerConfig): string =>
 export const EXPECTED_SIGNER = signerAddress(APPROVER);
 
 export const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+export const isDeepFrozen = (value: unknown): boolean =>
+  typeof value !== 'object' || value === null
+    || (Object.isFrozen(value) && Object.values(value as Record<string, unknown>).every(isDeepFrozen));
 
 type Part = Record<string, any>;
 type AdkEvent = Record<string, any>;
@@ -92,7 +95,9 @@ export interface World {
   decisions: ToolDecision[];
   /** Tool responses seen in events (excluding the confirmation function itself). */
   toolResponses: Array<{ name: string; response: any }>;
-  /** Error events and tool exceptions. Never read as a block. */
+  /** Refusals the adapter itself returned (`status: 'blocked'`). */
+  refusals: Array<{ name: string; code: string; response: any }>;
+  /** Error events, tool exceptions and anything else unexpected. Never read as a block. */
   errors: string[];
   clockMs: number;
   onDispatch: (() => void) | null;
@@ -110,7 +115,9 @@ export interface WorldOptions {
   expectedSigner?: string;
   /** Replaces the tool body's side effect (to make it throw, for example). */
   effect?: (tool: string, snapshot: Readonly<JsonObject>) => unknown;
-  onDecision?: (decision: ToolDecision) => void;
+  onDecision?: (decision: ToolDecision) => void | Promise<void>;
+  /** Replaces the parameter schema of every tool (to use a zod schema, for example). */
+  parameters?: unknown;
 }
 
 export const defaultBinding: BindingFn = ({ args, call }) => ({
@@ -124,6 +131,7 @@ export async function buildWorld(options: WorldOptions): Promise<World> {
     dispatches: [],
     decisions: [],
     toolResponses: [],
+    refusals: [],
     errors: [],
     clockMs: Date.now(),
     onDispatch: null,
@@ -135,7 +143,7 @@ export async function buildWorld(options: WorldOptions): Promise<World> {
     approvedTool({
       name,
       description: `${name} (synthetic)`,
-      parameters: TOOL_PARAMS[name] as never,
+      parameters: (options.parameters ?? TOOL_PARAMS[name]) as never,
       expectedSigner: options.expectedSigner ?? EXPECTED_SIGNER,
       binding: options.binding ?? defaultBinding,
       ...(shared ? { consume: shared } : {}),
@@ -143,9 +151,11 @@ export async function buildWorld(options: WorldOptions): Promise<World> {
       clock: () => new Date(world.clockMs),
       onDecision: (decision) => {
         world.decisions.push(decision);
-        options.onDecision?.(decision);
+        // Returned as is, so a hook that throws or rejects reaches the adapter.
+        return options.onDecision?.(decision);
       },
       execute: (snapshot) => {
+        if (!isDeepFrozen(snapshot)) world.errors.push('the execution snapshot is not deeply frozen');
         world.dispatches.push({ tool: name, args: clone(snapshot) as JsonObject });
         world.onDispatch?.();
         if (options.effect) return options.effect(name, snapshot);
@@ -183,9 +193,14 @@ export async function buildWorld(options: WorldOptions): Promise<World> {
       for (const part of event.content?.parts ?? []) {
         const response = part.functionResponse;
         if (!response || response.name === CONFIRMATION_FUNCTION_NAME) continue;
-        world.toolResponses.push({ name: response.name, response: response.response });
-        if (response.response && typeof response.response === 'object' && 'error' in response.response) {
-          world.errors.push(`tool error: ${String(response.response.error)}`);
+        const body = response.response;
+        world.toolResponses.push({ name: response.name, response: body });
+        if (body && typeof body === 'object' && body.status === 'blocked') {
+          // An intentional refusal by the adapter. It must look like a failed tool call to ADK.
+          if (!body.error) world.errors.push('a refusal without a truthy error field');
+          world.refusals.push({ name: response.name, code: String(body.code), response: body });
+        } else if (body && typeof body === 'object' && 'error' in body) {
+          world.errors.push(`tool error: ${String(body.error)}`);
         }
       }
     }
@@ -246,3 +261,21 @@ export const operationFor = (world: World, pending: Pending): string =>
 
 export const blockedCodes = (world: World): string[] =>
   world.decisions.filter((d) => d.outcome === 'blocked').map((d) => String(d.code));
+
+/**
+ * Everything one resumed call must show for a refusal to count: no dispatch, exactly one adapter
+ * decision, and a refusal response from the tool with the same code. A response that ADK ignored
+ * (no decision at all) or an SDK error does not satisfy this.
+ */
+export function refusalOf(world: World, sinceDecisions = 0, sinceRefusals = 0): string {
+  const decisions = world.decisions.slice(sinceDecisions);
+  const refusals = world.refusals.slice(sinceRefusals);
+  if (world.errors.length) throw new Error(`unexpected error: ${JSON.stringify(world.errors)}`);
+  if (decisions.length !== 1 || decisions[0].outcome !== 'blocked') {
+    throw new Error(`expected exactly one blocked decision, got ${JSON.stringify(decisions)}`);
+  }
+  if (refusals.length !== 1 || refusals[0].code !== decisions[0].code) {
+    throw new Error(`expected one refusal response with code ${decisions[0].code}, got ${JSON.stringify(refusals)}`);
+  }
+  return String(decisions[0].code);
+}

@@ -101,6 +101,8 @@ describe('approveConfirmation', () => {
       [{ ...interrupt(), args: {} }, /no originalFunctionCall/],
       [{ ...interrupt(), args: { originalFunctionCall: { name: 'delete_records' } } }, /no originalFunctionCall/],
       [{ ...interrupt(), args: { originalFunctionCall: { name: '', args: {} } } }, /no originalFunctionCall/],
+      [{ ...interrupt(), args: { originalFunctionCall: { name: 'delete_records', args: {} } } }, /no originalFunctionCall/],
+      [{ ...interrupt(), args: { originalFunctionCall: { id: '', name: 'delete_records', args: {} } } }, /no originalFunctionCall/],
     ];
     for (const [value, pattern] of cases) {
       assert.throws(() => approveConfirmation(options({ interrupt: value as never })), pattern);

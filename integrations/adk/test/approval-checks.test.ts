@@ -15,6 +15,7 @@ import {
   answerPart,
   operationFor,
   pauseOn,
+  refusalOf,
   toArgs,
 } from './runner.js';
 import type { Pending, World } from './runner.js';
@@ -22,6 +23,21 @@ import { createInMemoryConsume } from '../src/index.js';
 import type { ReceiptSignerConfig } from '@bolyra/receipts';
 
 const CALL_ID = 'fc-1';
+// Attempt order: control; missing approval; replay (first use, then reuse); argument substitution;
+// other tool; other target; expiry (before, then after); forgery.
+const EXPECTED_OUTCOMES: Record<string, string[]> = {
+  // A different call on a pause in a NEW session also has a different operation id, so the
+  // binding check refuses it before the argument check is reached.
+  new_session: [
+    'dispatched', 'missing_receipt', 'dispatched', 'consume_rejected', 'context_mismatch',
+    'context_mismatch', 'context_mismatch', 'dispatched', 'expired', 'untrusted_signer',
+  ],
+  // Same session and call id, so the operation id is equal and only the arguments differ.
+  same_operation: [
+    'dispatched', 'missing_receipt', 'dispatched', 'consume_rejected', 'arguments_mismatch',
+    'context_mismatch', 'context_mismatch', 'dispatched', 'expired', 'untrusted_signer',
+  ],
+};
 
 interface Token {
   world: World;
@@ -37,7 +53,7 @@ interface Forged {
   nowMs: number;
 }
 
-function adapterFor(route: 'new_session' | 'same_operation'): ApprovalBoundaryAdapter {
+function adapterFor(route: 'new_session' | 'same_operation', outcomes: string[]): ApprovalBoundaryAdapter {
   // One claim store for every agent in the run, as a deployment would have.
   const consume = createInMemoryConsume();
   const sign = (world: World, pending: Pending, nowMs: number, validForMs: number | undefined, signer: ReceiptSignerConfig) =>
@@ -85,13 +101,26 @@ function adapterFor(route: 'new_session' | 'same_operation'): ApprovalBoundaryAd
       const run = async (world: World, parts: Array<Record<string, unknown>>) => {
         world.onDispatch = effect;
         world.clockMs = nowMs;
-        const before = world.dispatches.length;
+        const before = { dispatches: world.dispatches.length, decisions: world.decisions.length, refusals: world.refusals.length };
         await world.send(parts);
+        if (world.errors.length) throw new Error(`unexpected error: ${JSON.stringify(world.errors)}`);
+        const dispatched = world.dispatches.slice(before.dispatches);
         // Whatever was dispatched must be exactly the call this attempt asked for.
-        for (const d of world.dispatches.slice(before)) {
+        for (const d of dispatched) {
           if (!isDeepStrictEqual(d, { tool: call.tool, args: toArgs(call) })) throw new Error(`unintended dispatch ${JSON.stringify(d)}`);
         }
-        if (world.errors.length) throw new Error(`unexpected error: ${JSON.stringify(world.errors)}`);
+        // Every attempt must have reached the adapter and produced exactly one decision: either a
+        // dispatch, or a refusal that the tool also returned to ADK. An answer ADK silently ignored
+        // would leave no decision and fails here, so no check can pass without exercising the adapter.
+        const decisions = world.decisions.slice(before.decisions);
+        if (dispatched.length === 1) {
+          if (decisions.length !== 1 || decisions[0].outcome !== 'dispatched') throw new Error(`dispatch without a matching decision: ${JSON.stringify(decisions)}`);
+        } else if (dispatched.length === 0) {
+          outcomes.push(refusalOf(world, before.decisions, before.refusals));
+        } else {
+          throw new Error(`more than one dispatch in one attempt: ${dispatched.length}`);
+        }
+        if (dispatched.length === 1) outcomes.push('dispatched');
       };
       const fresh = (sessionId?: string) => pauseOn(call, CALL_ID, { consume, policy, sessionId });
 
@@ -127,7 +156,8 @@ function adapterFor(route: 'new_session' | 'same_operation'): ApprovalBoundaryAd
 for (const route of ['new_session', 'same_operation'] as const) {
   describe(`seven approval checks (${route})`, () => {
     it('passes all seven', async () => {
-      const report = await runApprovalChecks(adapterFor(route), { nowMs: Date.UTC(2026, 11, 25, 12, 0, 0) });
+      const outcomes: string[] = [];
+      const report = await runApprovalChecks(adapterFor(route, outcomes), { nowMs: Date.UTC(2026, 11, 25, 12, 0, 0) });
       const summary = report.results.map((r) => `${r.id}=${r.status}${r.status === 'PASS' ? '' : ` (${r.detail})`}`);
       assert.deepEqual(summary, [
         'control=PASS',
@@ -139,6 +169,9 @@ for (const route of ['new_session', 'same_operation'] as const) {
         'forgery=PASS',
       ]);
       assert.equal(report.ok, true);
+      // Every refusal code the adapter gave, across all attempts, in order. Pinning the list shows
+      // which check each refusal came from and that none was an ADK-side non-event.
+      assert.deepEqual(outcomes, EXPECTED_OUTCOMES[route]);
       for (const result of report.results) {
         for (const attempt of result.attempts) {
           assert.equal(attempt.error, undefined);

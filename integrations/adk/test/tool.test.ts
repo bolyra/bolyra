@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ConsumeFn, ReceiptSignerConfig } from '@bolyra/receipts';
+import { z } from 'zod';
 import { approveConfirmation, approvedTool, createInMemoryConsume, operationIdFor } from '../src/index.js';
 import {
   APPROVER,
@@ -16,6 +17,7 @@ import {
   defaultBinding,
   operationFor,
   pauseOn,
+  refusalOf,
   toArgs,
 } from './runner.js';
 import type { Call, Pending, World } from './runner.js';
@@ -58,13 +60,18 @@ async function paused(call: Call = BASE, options: Parameters<typeof pauseOn>[2] 
   return result;
 }
 
+// A refusal counts only if the adapter decided it AND returned it to ADK as a failed tool call.
+// An answer ADK ignored, or an SDK error, fails here.
 function assertBlocked(world: World, code: string) {
   assert.equal(world.dispatches.length, 0, 'nothing may be dispatched');
+  assert.equal(refusalOf(world), code);
   assert.deepEqual(blockedCodes(world), [code]);
-  assert.deepEqual(world.errors, []);
   assert.equal(world.toolResponses.length, 1);
-  assert.equal(world.toolResponses[0].response.status, 'blocked');
-  assert.equal(world.toolResponses[0].response.code, code);
+  const body = world.toolResponses[0].response;
+  assert.deepEqual(Object.keys(body).sort(), ['code', 'detail', 'error', 'status']);
+  assert.equal(body.status, 'blocked');
+  assert.equal(body.code, code);
+  assert.equal(body.error, `not dispatched: ${code}`);
 }
 
 describe('approved dispatch', () => {
@@ -126,9 +133,7 @@ describe('refusals', () => {
     const answer = JSON.parse(JSON.stringify(sign(world, pending)));
     answer.response.payload.receipt.payload.binding.audience = 'records-b';
     await world.send([{ functionResponse: answer }]);
-    assert.equal(world.dispatches.length, 0);
-    assert.equal(blockedCodes(world).length, 1);
-    assert.deepEqual(world.errors, []);
+    assertBlocked(world, 'signature_invalid');
   });
 
   it('untrusted signer', async () => {
@@ -177,9 +182,7 @@ describe('refusals', () => {
     const other: Call = { tool: 'export_records', target: 'records-a', arguments: { table: 'orders' } };
     const second = await paused(other, { sessionId: first.world.sessionId });
     await second.world.send([readdress(second.pending, approval)]);
-    assert.equal(second.world.dispatches.length, 0);
-    assert.equal(blockedCodes(second.world).length, 1);
-    assert.deepEqual(second.world.errors, []);
+    assertBlocked(second.world, 'context_mismatch');
   });
 });
 
@@ -241,15 +244,14 @@ describe('single use', () => {
     const failing: ConsumeFn = () => { throw new Error('store unavailable'); };
     const { world, pending } = await paused(BASE, { consume: failing });
     await world.send([answerPart(sign(world, pending))]);
-    assert.equal(world.dispatches.length, 0);
-    assert.equal(world.decisions.filter((d) => d.outcome === 'dispatched').length, 0);
+    assertBlocked(world, 'consume_rejected');
   });
 
   it('a claim store that returns a promise never dispatches', async () => {
     const asyncStore = (async () => true) as unknown as ConsumeFn;
     const { world, pending } = await paused(BASE, { consume: asyncStore });
     await world.send([answerPart(sign(world, pending))]);
-    assert.equal(world.dispatches.length, 0);
+    assertBlocked(world, 'consume_rejected');
   });
 
   it('a tool body that throws has still used the approval', async () => {
@@ -303,11 +305,30 @@ describe('validity policy', () => {
   });
 });
 
+describe('zod parameter schemas', () => {
+  it('a schema that leaves values unchanged dispatches', async () => {
+    const { world, pending } = await paused(BASE, { parameters: z.object({ target: z.string(), ids: z.array(z.string()) }) });
+    await world.send([answerPart(sign(world, pending))]);
+    assert.deepEqual(world.dispatches, [{ tool: 'delete_records', args: toArgs(BASE) }]);
+    assert.deepEqual(world.errors, []);
+  });
+
+  it('a schema that adds a default changes the arguments, so the call is refused', async () => {
+    const schema = z.object({ target: z.string(), ids: z.array(z.string()), dryRun: z.boolean().default(false) });
+    const { world, pending } = await paused(BASE, { parameters: schema });
+    assert.deepEqual(pending.original.args, toArgs(BASE), 'the approver is shown the call without the default');
+    await world.send([answerPart(sign(world, pending))]);
+    assertBlocked(world, 'arguments_mismatch');
+  });
+});
+
 describe('binding', () => {
-  it('a binding function that throws blocks the call', async () => {
-    const { world, pending } = await paused(BASE, { binding: () => { throw new Error('no tenant'); } });
+  it('a binding function that throws blocks the call and its message stays with the operator', async () => {
+    const { world, pending } = await paused(BASE, { binding: () => { throw new Error('no tenant for secret-account-42'); } });
     await world.send([answerPart(sign(world, pending))]);
     assertBlocked(world, 'binding_failed');
+    assert.doesNotMatch(JSON.stringify(world.toolResponses), /secret-account-42/, 'exception text must not reach the model');
+    assert.equal(world.decisions[0].cause, 'no tenant for secret-account-42');
   });
 
   for (const [label, value] of [
@@ -354,6 +375,22 @@ describe('observability hook', () => {
     assert.deepEqual(world.errors, []);
   });
 
+  it('an async onDecision hook that rejects changes nothing and leaves no unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const listener = (reason: unknown) => { unhandled.push(reason); };
+    process.on('unhandledRejection', listener);
+    try {
+      const { world, pending } = await paused(BASE, { onDecision: async () => { throw new Error('async logger down'); } });
+      await world.send([answerPart(sign(world, pending))]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(world.dispatches.length, 1);
+      assert.deepEqual(world.errors, []);
+      assert.deepEqual(unhandled, []);
+    } finally {
+      process.off('unhandledRejection', listener);
+    }
+  });
+
   it('decisions carry no arguments and no receipt', async () => {
     const { world, pending } = await paused();
     await world.send([answerPart(sign(world, pending))]);
@@ -391,6 +428,12 @@ describe('construction', () => {
   }
   it('operationIdFor rejects missing identifiers', () => {
     assert.equal(operationIdFor({ sessionId: 's', functionCallId: 'f' }), 's:f');
+    // Colons inside an identifier cannot be confused with the separator.
+    assert.notEqual(
+      operationIdFor({ sessionId: 'a:b', functionCallId: 'c' }),
+      operationIdFor({ sessionId: 'a', functionCallId: 'b:c' }),
+    );
+    assert.equal(operationIdFor({ sessionId: 'a:b', functionCallId: 'c d' }), 'a%3Ab:c%20d');
     assert.throws(() => operationIdFor({ sessionId: '', functionCallId: 'f' }), /non-empty/);
     assert.throws(() => operationIdFor({ sessionId: 's', functionCallId: undefined as never }), /non-empty/);
   });

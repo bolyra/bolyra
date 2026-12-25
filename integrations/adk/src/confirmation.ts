@@ -80,8 +80,8 @@ export function approveConfirmation(options: ApproveConfirmationOptions): Confir
   }
   if (!nonEmpty(interrupt.id)) throw new TypeError('approveConfirmation: interrupt has no id');
   const original = isPlainObject(interrupt.args) ? interrupt.args.originalFunctionCall : undefined;
-  if (!isPlainObject(original) || !nonEmpty(original.name) || !isPlainObject(original.args)) {
-    throw new TypeError('approveConfirmation: interrupt has no originalFunctionCall with a name and arguments');
+  if (!isPlainObject(original) || !nonEmpty(original.id) || !nonEmpty(original.name) || !isPlainObject(original.args)) {
+    throw new TypeError('approveConfirmation: interrupt has no originalFunctionCall with an id, a name and arguments');
   }
 
   if (!isPlainObject(reviewed) || !nonEmpty(reviewed.name) || !isPlainObject(reviewed.args)) {

@@ -37,6 +37,9 @@ derives by itself from host context.
 
 ## Install
 
+Not yet published to npm. Until it is, use it from a checkout of this repository (see Quickstart) or
+install a tarball built with `npm pack` in `integrations/adk`. Once published:
+
 ```sh
 npm install @bolyra/adk @google/adk@2.7.0
 ```
@@ -64,15 +67,12 @@ use, and shows both being refused. See [`examples/quickstart.mjs`](examples/quic
 
 ```ts
 import { approvedTool } from '@bolyra/adk';
+import { z } from 'zod';
 
 const refund = approvedTool({
   name: 'refund_order',
   description: 'Refund an amount in cents on one order.',
-  parameters: {
-    type: 'object',
-    properties: { order: { type: 'string' }, cents: { type: 'integer' } },
-    required: ['order', 'cents'],
-  },
+  parameters: z.object({ order: z.string(), cents: z.number().int().positive() }),
   // The address of the approver key you trust. Configuration, never taken from a receipt.
   expectedSigner: process.env.APPROVER_ADDRESS!,
   // Derived from host context and the arguments being executed.
@@ -93,8 +93,10 @@ const refund = approvedTool({
 `execute` receives the verified argument snapshot, the checked context, and ADK's tool context. Use the
 snapshot: it is the value that was compared with the approval.
 
-When a call is not dispatched, the tool returns `{ status: 'blocked', code, detail }` to the model and
-`execute` is never entered. Codes include `missing_receipt`, `malformed_receipt`, `untrusted_signer`,
+When a call is not dispatched, `execute` is never entered and the tool returns
+`{ status: 'blocked', code, detail, error }`. The `error` field makes ADK report it to the model as a
+failed tool call. `detail` is a fixed description; text from an exception thrown by your `binding`
+function is passed only to `onDecision`, never to the model. Codes include `missing_receipt`, `malformed_receipt`, `untrusted_signer`,
 `arguments_mismatch`, `context_mismatch`, `consume_rejected`, `expired`, `validity_not_allowed` and
 `binding_failed`.
 
@@ -106,29 +108,40 @@ original call. Show that call to whoever approves, then sign it on the approver'
 ```ts
 import { approveConfirmation, operationIdFor } from '@bolyra/adk';
 
-const shown = interrupt.args.originalFunctionCall;      // what the reviewer sees
+// Take a detached copy at the moment the call is shown. That copy is what gets approved.
+const shown = structuredClone(interrupt.args.originalFunctionCall);
 
 const functionResponse = approveConfirmation({
   interrupt,
-  reviewed: { name: shown.name, args: shown.args },     // what the reviewer approved
+  reviewed: { name: shown.name, args: shown.args },
   binding: {
     requester: `user:${userId}`,
     audience: `order:${shown.args.order}`,
     operationId: operationIdFor({ sessionId, functionCallId: shown.id }),
   },
-  signer: approverKey,                                  // stays with the approval service
+  signer: approverKey, // stays with the approval service
   approver: 'dana@example.com',
   source: 'support-console:refund-review',
 });
 
-// Resume the agent with the answer:
-runner.runAsync({ userId, sessionId, newMessage: { role: 'user', parts: [{ functionResponse }] } });
+// Resume the agent with the answer. The run only proceeds as its events are consumed.
+const resumed = runner.runAsync({
+  userId,
+  sessionId,
+  newMessage: { role: 'user', parts: [{ functionResponse }] },
+});
+for await (const event of resumed) {
+  // handle events as usual
+}
 ```
 
 `approveConfirmation` signs nothing if `reviewed` differs from the call inside the interrupt.
 
 The three `binding` values must equal what the tool's own `binding` function derives at execution.
-`operationIdFor` is the default rule on both sides: one operation per function call per session.
+`operationIdFor` is the default rule on both sides: one operation per function-call id per session.
+ADK keeps a call id that the model or a caller supplies, so two calls in one session can carry the
+same id and would then share an operation id. If your host does not guarantee unique call ids, return
+your own `operationId` from the tool's `binding` function and sign the same value.
 
 ## Single use
 
@@ -174,9 +187,11 @@ and refuses to be given a `consume` function.
 - **The binding.** `requester`, `audience` and the operation id are only as trustworthy as where you
   derive them from. Derive them from your own session and from the arguments being executed.
 - **Durable claims and idempotency**, as described above.
-- **Argument schemas.** The arguments compared with the approval are the ones ADK passes to the tool
-  after validation. A schema that changes values (defaults, transforms, stripped keys) makes them
-  differ from what the approver saw, and the call is then blocked with `arguments_mismatch`.
+- **Argument schemas.** ADK validates arguments at run time only when `parameters` is a zod schema; a
+  plain schema object describes the tool to the model and is not enforced. The arguments compared
+  with the approval are the ones ADK passes to the tool after that step. A zod schema that changes
+  values (defaults, transforms, stripped keys) makes them differ from what the approver saw, and the
+  call is then blocked with `arguments_mismatch`.
 
 ## Limits
 

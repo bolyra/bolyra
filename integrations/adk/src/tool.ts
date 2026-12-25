@@ -58,20 +58,30 @@ export type BlockedCode =
   | 'validity_not_allowed'
   | 'binding_failed';
 
-/** What the tool returns to ADK when the call was not dispatched. */
+/**
+ * What the tool returns to ADK when the call was not dispatched. The truthy `error` field is what
+ * makes ADK treat the result as a failed tool call instead of ordinary output.
+ */
 export interface BlockedToolResult {
   status: 'blocked';
   code: BlockedCode;
+  /** A fixed description of the refusal. Never contains text from a thrown exception. */
   detail: string;
+  error: string;
 }
 
-/** Reported to `onDecision` after every call. Contains no arguments and no receipt. */
+/** Reported to `onDecision` for every call. Contains no arguments and no receipt. */
 export interface ToolDecision {
   tool: string;
   outcome: 'dispatched' | 'blocked';
   code?: BlockedCode;
   attemptId: string;
   operationId?: string;
+  /**
+   * For the operator's own logs only: the message of an exception thrown by `binding`. It is not
+   * returned to the model.
+   */
+  cause?: string;
 }
 
 export interface ApprovedToolOptions<TParameters extends ToolInputParameters = undefined> {
@@ -103,15 +113,23 @@ export interface ApprovedToolOptions<TParameters extends ToolInputParameters = u
   /** Source of the current time for expiry checks. Defaults to the system clock. */
   clock?: () => Date;
   /** Optional local hook for the operator's own logging. Nothing is sent anywhere by default. */
-  onDecision?: (decision: ToolDecision) => void;
+  onDecision?: (decision: ToolDecision) => void | Promise<void>;
 }
 
-/** The default operation id: one per function call in one session. Both sides must use the same rule. */
+/**
+ * The default operation id: one per function call id in one session. Both sides must use the
+ * same rule. Each part is percent-encoded, so the separating colon is unambiguous whatever the
+ * identifiers contain.
+ *
+ * ADK keeps a function-call id that the model (or a caller) supplies. Two calls in one session
+ * that carry the same id therefore share an operation id. If your host does not guarantee unique
+ * call ids, return your own `operationId` from `binding`.
+ */
 export function operationIdFor(call: { sessionId: string; functionCallId: string }): string {
   if (!nonEmpty(call?.sessionId) || !nonEmpty(call?.functionCallId)) {
     throw new TypeError('operationIdFor needs a non-empty sessionId and functionCallId');
   }
-  return `${call.sessionId}:${call.functionCallId}`;
+  return `${encodeURIComponent(call.sessionId)}:${encodeURIComponent(call.functionCallId)}`;
 }
 
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
@@ -126,7 +144,8 @@ const EXPECTED_KIND: Record<ValidityPolicy, 'once' | 'until'> = { 'single-use': 
  * approval receipt in `payload.receipt` (see `approveConfirmation`). At execution the receipt is
  * checked against the configured signer, the arguments actually being executed, and a binding
  * derived from host context; under the default policy it is then claimed once through `consume`.
- * Only after all of that does `execute` run. Anything else returns `{ status: 'blocked', ... }`.
+ * Only after all of that does `execute` run. Anything else returns a `BlockedToolResult`, which ADK
+ * reports to the model as a failed tool call.
  */
 export function approvedTool<TParameters extends ToolInputParameters = undefined>(
   options: ApprovedToolOptions<TParameters>,
@@ -156,9 +175,16 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
   const guarded = async (input: unknown, toolContext?: Context): Promise<unknown> => {
     const attemptId = randomUUID();
     let operationId: string | undefined;
-    const blocked = (code: BlockedCode, detail: string): BlockedToolResult => {
-      report(onDecision, { tool: name, outcome: 'blocked', code, attemptId, operationId });
-      return { status: 'blocked', code, detail };
+    const blocked = (code: BlockedCode, detail: string, cause?: string): BlockedToolResult => {
+      report(onDecision, {
+        tool: name,
+        outcome: 'blocked',
+        code,
+        attemptId,
+        ...(operationId !== undefined ? { operationId } : {}),
+        ...(cause !== undefined ? { cause } : {}),
+      });
+      return { status: 'blocked', code, detail, error: `not dispatched: ${code}` };
     };
 
     if (!toolContext) return blocked('missing_context', 'no tool context was supplied');
@@ -214,7 +240,8 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
     try {
       expected = binding({ args: deepFreeze(argsCopy), call: Object.freeze({ ...call }) });
     } catch (error) {
-      return blocked('binding_failed', `binding threw: ${error instanceof Error ? error.message : 'unknown error'}`);
+      // The exception text goes to the operator's hook only, never back to the model.
+      return blocked('binding_failed', 'the binding function threw', error instanceof Error ? error.message : String(error));
     }
     if (!isPlainObject(expected) || !nonEmpty(expected.requester) || !nonEmpty(expected.audience)) {
       return blocked('binding_failed', 'binding must return a non-empty requester and audience');
@@ -259,12 +286,20 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
   });
 }
 
-function report(hook: ((decision: ToolDecision) => void) | undefined, decision: ToolDecision): void {
+function report(
+  hook: ((decision: ToolDecision) => void | Promise<void>) | undefined,
+  decision: ToolDecision,
+): void {
   if (!hook) return;
+  // An operator's logging hook must never change whether a call is dispatched, whether it throws
+  // or returns a promise that rejects.
   try {
-    hook(decision);
+    const result: unknown = hook(decision);
+    if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+      Promise.resolve(result).catch(() => undefined);
+    }
   } catch {
-    // An operator's logging hook must never change whether a call is dispatched.
+    // ignored by design
   }
 }
 
