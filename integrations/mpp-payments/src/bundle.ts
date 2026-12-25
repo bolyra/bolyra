@@ -15,7 +15,12 @@
  */
 
 import { validateEnvelope, type ProofEnvelope } from '@bolyra/sdk';
-import { forEachShallowNumberToken, isExactSafeIntegerToken, isFieldElementString } from './strict';
+import {
+  decodeUtf8Strict,
+  forEachShallowNumberToken,
+  isExactSafeIntegerToken,
+  isFieldElementString,
+} from './strict';
 import { VerifyDenial } from './types';
 
 /** Decimal-string BabyJubjub point. */
@@ -115,12 +120,17 @@ function isPointDec(value: unknown): value is PointDec {
  * starting with `{` is raw JSON; anything else is base64url-decoded first.
  */
 function decode(bundleString: string): Record<string, unknown> {
+  // The base64url form is decoded as strict UTF-8. `Buffer.toString('utf8')`
+  // would replace an invalid byte with U+FFFD and the result could still
+  // parse; such a bundle is refused instead. A byte order mark is kept, so
+  // the JSON parse below rejects it.
   const jsonText = bundleString.trimStart().startsWith('{')
     ? bundleString
-    : Buffer.from(bundleString, 'base64url').toString('utf8');
+    : decodeUtf8Strict(Buffer.from(bundleString, 'base64url'));
 
   let parsed: unknown;
   try {
+    if (jsonText === null) throw new Error('not valid UTF-8');
     parsed = JSON.parse(jsonText);
   } catch {
     throw new VerifyDenial('invalid_bundle', 'bundle is not decodable JSON', {

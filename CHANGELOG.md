@@ -169,6 +169,23 @@ authorization beyond the operator-signed binding has been demonstrated. Mandates
 0.1.0 was published manually and has no provenance attestation; 0.1.1 is the first `@bolyra/ai`
 release through the tag-triggered workflow.
 
+## @bolyra/mpp 0.8.2 (2026-12-24)
+
+### Fixed
+
+- A bundle sent in the base64url form was decoded with a lossy UTF-8 decode, so bytes that are not
+  valid UTF-8 were replaced with U+FFFD and the result could still parse as a bundle. A bundle whose
+  decoded bytes are not valid UTF-8 is now `deny code=invalid_bundle`. 0.8.1 tightened the
+  verifier-output and URL-response decoders but left this one unchanged. No authorization beyond the
+  operator-signed mandate has been demonstrated: the signed binding fields are checked against the
+  signature after decoding. The raw JSON form is unaffected, and a byte order mark was already
+  refused.
+
+### Tests
+
+- `test/strict-parsing.test.ts`: 8 more cases for the base64url form (invalid bytes, a truncated
+  sequence, an overlong encoding, an encoded surrogate, a byte order mark, valid multi-byte text).
+
 ## @bolyra/mpp 0.8.1 (2026-12-24)
 
 ### Fixed

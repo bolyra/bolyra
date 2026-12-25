@@ -343,3 +343,56 @@ describe('field elements are canonical decimal strings (§4.4)', () => {
     expect(verdict).toMatchObject({ verdict: 'deny', code: 'invalid_bundle' });
   });
 });
+
+describe('the base64url bundle form must be strict UTF-8', () => {
+  const b64url = (bytes: Uint8Array | string): string => Buffer.from(bytes).toString('base64url');
+
+  /** The fixture bundle with one extra member whose string value is a single byte `7f`. */
+  async function bundleBytesWithMarker(): Promise<{ bytes: Buffer; at: number }> {
+    const raw = JSON.parse(await makeBundle()) as Record<string, unknown>;
+    raw.note = '\u007f';
+    const bytes = Buffer.from(JSON.stringify(raw), 'utf8');
+    const at = bytes.indexOf(0x7f);
+    expect(at).toBeGreaterThan(0);
+    expect(bytes.indexOf(0x7f, at + 1)).toBe(-1);
+    return { bytes, at };
+  }
+
+  test('fixture sanity: the clean base64url bundle is allowed', async () => {
+    const { bytes } = await bundleBytesWithMarker();
+    const verdict = await verifyClassical(classicalRequest(b64url(bytes)), [await operatorKey()]);
+    expect(verdict.verdict).toBe('allow');
+  });
+
+  test.each([
+    ['a lone continuation byte', [0x80]],
+    ['an invalid byte', [0xff]],
+    ['a truncated two-byte sequence', [0xc3]],
+    ['an overlong encoding', [0xc0, 0xaf]],
+    ['an encoded surrogate', [0xed, 0xa0, 0x80]],
+  ])('denies invalid_bundle for %s inside a string value', async (_name, bad) => {
+    const { bytes, at } = await bundleBytesWithMarker();
+    const corrupted = Buffer.concat([bytes.subarray(0, at), Buffer.from(bad), bytes.subarray(at + 1)]);
+    // Precondition: a lossy decode replaces the bytes with U+FFFD and the
+    // result is still a parseable bundle, so only a strict decode can refuse it.
+    expect(() => JSON.parse(corrupted.toString('utf8'))).not.toThrow();
+    expect(corrupted.toString('utf8')).toContain('�');
+    const verdict = await verifyClassical(classicalRequest(b64url(corrupted)), [await operatorKey()]);
+    expect(verdict).toMatchObject({ verdict: 'deny', code: 'invalid_bundle' });
+    expect(() => peekBundle(b64url(corrupted))).toThrow(expect.objectContaining({ code: 'invalid_bundle' }));
+  });
+
+  test('a byte order mark is not stripped', async () => {
+    const { bytes } = await bundleBytesWithMarker();
+    const withBom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), bytes]);
+    const verdict = await verifyClassical(classicalRequest(b64url(withBom)), [await operatorKey()]);
+    expect(verdict).toMatchObject({ verdict: 'deny', code: 'invalid_bundle' });
+  });
+
+  test('valid multi-byte text is still accepted', async () => {
+    const raw = JSON.parse(await makeBundle()) as Record<string, unknown>;
+    raw.note = 'é 漢 😀';
+    const verdict = await verifyClassical(classicalRequest(b64url(JSON.stringify(raw))), [await operatorKey()]);
+    expect(verdict.verdict).toBe('allow');
+  });
+});
