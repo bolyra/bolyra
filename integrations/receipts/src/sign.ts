@@ -1,6 +1,4 @@
-import * as secp256k1 from '@noble/secp256k1';
-import { hmac } from '@noble/hashes/hmac';
-import { sha256 } from '@noble/hashes/sha256';
+import { secp256k1 } from '@noble/curves/secp256k1';
 import { keccak_256 } from '@noble/hashes/sha3';
 import { bytesToHex } from '@noble/hashes/utils';
 import { canonicalize } from './canonical';
@@ -17,13 +15,6 @@ type AnyReceiptPayload = ReceiptPayload | ApprovalReceiptPayload | ExecutionRece
 // Each legacy signature appears FIRST (call resolution) and again LAST:
 // conditional types such as ReturnType<typeof signReceipt> read the last
 // overload, and existing code relies on that resolving to the legacy shape.
-
-// @noble/secp256k1 v2 requires hmacSha256Sync to be set for synchronous signing.
-secp256k1.etc.hmacSha256Sync = (k: Uint8Array, ...m: Uint8Array[]) => {
-  const h = hmac.create(sha256, k);
-  for (const msg of m) h.update(msg);
-  return h.digest();
-};
 
 function hexToBytes(hex: string): Uint8Array {
   const clean = hex.startsWith('0x') ? hex.slice(2) : hex;

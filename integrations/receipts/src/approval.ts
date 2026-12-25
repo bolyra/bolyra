@@ -25,7 +25,7 @@
  * No function here logs, writes files or makes network calls.
  */
 
-import * as secp256k1 from '@noble/secp256k1';
+import { secp256k1 } from '@noble/curves/secp256k1';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { canonicalize } from './canonical';

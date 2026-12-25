@@ -33,6 +33,43 @@ function makePayload(): ReceiptPayload {
   return createAuthReceipt(makeInput(), { issuer: TEST_CONFIG.issuer, keyId: TEST_CONFIG.keyId });
 }
 
+// Signatures are deterministic (RFC 6979, low-S). These were produced by 0.12.1 and must not change:
+// a different secp256k1 implementation has to give the same bytes, signer address and recovery id.
+describe('signature bytes are stable across releases', () => {
+  const payload = {
+    v: 1,
+    kind: 'golden',
+    n: 1,
+    text: 'byte-identical signatures across the secp256k1 dependency swap',
+  } as unknown as ReceiptPayload;
+  const payloadHash = '0x24dc61af687c721c8c2df86155e87f689dd84366cb8af790c8486e709f150adf';
+
+  it.each([
+    [
+      '01',
+      '0x6f9ef2f8deaf0740d380b79a0e5a14b1a3f3b7994548dcd01b53ef87917e9ac5253566aa3931af0fe7f88876e7ba55aef134908e3ebc18893fca315d82fba47a1b',
+      '0x1a642f0e3c3af545e7acbd38b07251b3990914f1',
+    ],
+    [
+      '7f',
+      '0x5616cb61ca8bad3180777889b8c9c89b214acc5ff3ffd997dd924fc31da3fcf552f0ec86b55e8ec0fc8ace1c6f1d2e40a622bbefaeed85418c51184a6c3def401c',
+      '0xa1d79dfa76e98d5e8a776114d9524c4b6e888daa',
+    ],
+    [
+      'a3',
+      '0x5d19160a366d9eba9c0e49829232bb745be67199782e2aa1669744bfddc712693c26685223ed1fb108a96a7e4c147ba4980e62587b6acccc1e2b8693cc3760681b',
+      '0x9ff94f0c8ab9727cdf75b9781bb3c822dd51b4bd',
+    ],
+  ])('key byte %s', (byte, signature, signer) => {
+    const receipt = signReceipt(payload, { issuer: 'golden.invalid', keyId: 'k', privateKey: '0x' + byte.repeat(32) });
+
+    expect(receipt.signature.value).toBe(signature);
+    expect(receipt.signature.signer).toBe(signer);
+    expect(receipt.signature.payloadHash).toBe(payloadHash);
+    expect(verifyReceipt(receipt, signer)).toBe(true);
+  });
+});
+
 describe('signReceipt + verifyReceipt', () => {
   it('sign + verify round-trip passes', () => {
     const payload = makePayload();
