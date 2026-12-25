@@ -235,7 +235,7 @@ ES256K-signed, hash-chained authorization receipt reference — giving the
 - **Not every success passes a terminal hook.** A method `authorize` hook or the method's own `preflight` can complete a request without one; receipt enrichment and decision consumption apply only when a terminal hook runs.
 - **mppx hooks the gate does not guard.** `canOffer` can run before `preflight` (no protected effects there). `onPaymentSuccess` runs after a successful terminal hook and receives the enriched receipt, but mppx swallows its failures, so it cannot enforce authorization. mppx 0.18 rejects payment-stage identity on a method that has a `preflight` hook, so a gated method cannot use it.
 - A failed terminal hook is not retryable against the same captured request: the decision is consumed one-use; the client re-runs the request **with a fresh presentation** (a fresh authorization decision; in host-nonce mode the original presentation's nonce was already reserved on the allow, so re-sending it would deny `nonce_replayed`).
-- **One bundle = one presentation.** Issue a fresh presentation per gated HTTP attempt — including the payment retry after a 402 challenge under `enforce: 'always'`, because the discovery attempt already ran the gate and reserved its nullifier; only `enforce: 'payment'` skips the gate on discovery (`issueMandate` / `bolyra mandate issue`; the signer is local and cheap) — rather than re-sending one. Each issuance mints a fresh random nullifier (`publicSignals[1]`); a hosted verifier hands that nullifier back for the gate to reserve before acting, so the same bundle presented twice denies `nonce_replayed` while a re-issued one does not. Classical-mode replay protection is **cooperative**: the nullifier is host-reserved, not proof-bound — an in-process `{ kind: 'classical' }` verifier reserves nothing (see "What is and isn't checked").
+- **One bundle = one presentation.** Issue a fresh presentation per gated HTTP attempt — including the payment retry after a 402 challenge under `enforce: 'always'`, because the discovery attempt already ran the gate and reserved its nullifier; only `enforce: 'payment'` skips the gate on discovery (`issueMandate` / `bolyra mandate issue`; the signer is local and cheap) — rather than re-sending one. Each issuance mints a fresh random nullifier (`publicSignals[1]`); a hosted verifier hands that nullifier back for the gate to reserve before acting, so the same bundle presented twice denies `nonce_replayed` while a re-issued one does not — for as long as the reservation is live and both presentations reach the same nonce store (see "Replay retention is bounded"). Classical-mode replay protection is **cooperative**: the nullifier is host-reserved, not proof-bound — an in-process `{ kind: 'classical' }` verifier reserves nothing (see "What is and isn't checked").
 - Tested scope: single-method HTTP `Request` charge handlers at mppx 0.18.0, across the legacy, modern and broadcast-only method forms, driven through real mppx dispatch with stub payment methods. Live-rail settlement, framework adapters other than the plain `Request` handler, `compose` intents, non-`Request` transports, and per-item streaming authorization are not established.
 
 ### Issuing the mandate (operator side)
@@ -259,9 +259,11 @@ bolyra mandate issue \
 # stderr: a summary + the operator public key to list in `trustedOperators` above.
 ```
 
-A relative `--expiry 30d` is recomputed from the clock on every issue, and
-`expiry` is signed, so each run mints a distinct binding. Against a hosted
-verifier's credential registry that is a new `credential_id` to register; pass
+A relative `--expiry 30d` is recomputed from the clock on every issue, in whole
+seconds, and `expiry` is signed, so runs in different seconds mint distinct
+bindings (two runs inside the same second compute the same `expiry`). Against a
+hosted verifier's credential registry a new binding is a new `credential_id` to
+register; pass
 an absolute Unix timestamp to re-issue the same binding — see
 [Renewal](../../pilot/INTEGRATION.md#renewal).
 
@@ -272,10 +274,12 @@ never generates, stores, or rotates keys, holds funds, or settles payments — i
 signs one standing spend mandate. `@bolyra/mpp`'s test fixtures mint through the
 same issuance path (`issueMandate`), so there is one code path, not two.
 
-The mandate is standing; the **presentation is one-shot**. Every issuance carries
-a fresh random nullifier, and a hosted verifier has the gate reserve it on allow,
-so mint a new presentation for each action instead of re-sending one (the signer
-is local; issuing is cheap). See "Hooks and discovery" above.
+The mandate is standing; the **presentation is one-shot** while its reservation
+is live in the nonce store the gate uses. Every issuance carries a fresh random
+nullifier, and a hosted verifier has the gate reserve it on allow, so mint a new
+presentation for each action instead of re-sending one (the signer is local;
+issuing is cheap). See "Hooks and discovery" above and "Replay retention is
+bounded".
 
 In classical mode the operator signature binds the request binding
 (`{agent, audience, program, model, capabilities, expiry}` — binding v2), so both
@@ -484,9 +488,11 @@ Checked (classical):
   signature does not cover the nullifier (`publicSignals[1]`), so a presenter
   can rewrite it and re-present. External verifiers in host nonce mode make
   UNMODIFIED re-sends one-shot — the gate reserves their `consume_nonces`
-  before acting — but nothing binds the nullifier to the proof. The default
-  reservation store is in-memory and per-process: it does not survive
-  restarts or span instances — inject `nonceStore` for that.
+  before acting, and a re-send denies while that reservation is live in the
+  same or a shared store — but nothing binds the nullifier to the proof. The default
+  reservation store is in-memory and per gate instance: every gate created
+  without `nonceStore` gets its own, so it does not survive restarts and is
+  not shared between gates, even in one process — inject `nonceStore` for that.
 - dynamic pricing: the tier check reads the **route's configured amount** at
   preflight time, before any method `request` hook runs. For standard methods
   mppx pins the economic request fields across calls (stable binding), so the
