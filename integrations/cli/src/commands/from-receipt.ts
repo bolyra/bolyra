@@ -3,7 +3,8 @@
  *
  * Takes a receipt file or session ID and generates:
  *   - Dev identities matching the receipt's permission levels
- *   - A shield.yaml policy matching the observed tool access
+ *   - A shield.yaml Shield configuration matching the observed tool access
+ *     (for @bolyra/shield; `bolyra run --policy` rejects it)
  *   - A test script that replays the exact tool calls
  *
  * Usage:
@@ -36,9 +37,16 @@ Options:
   --help               Show this help
 
 Generates:
-  - shield.yaml        Policy matching observed tool access
+  - shield.yaml        Shield configuration matching observed tool access.
+                       For @bolyra/shield. bolyra run rejects it: it contains
+                       devMode, nonce and receipts, which bolyra run does not
+                       implement.
   - dev-bundles.json   Dev proof bundles for each permission level seen
   - replay-test.sh     Script to replay the exact tool calls via curl
+
+replay-test.sh targets a local bolyra run instance. bolyra run needs a separate
+run-policy.yaml that you write and review (see bolyra run --help). It is not
+generated.
 `.trim();
 
 export async function run(argv: string[]): Promise<void> {
@@ -95,7 +103,7 @@ export async function run(argv: string[]): Promise<void> {
 
   // 4. Summary
   console.log('Generated test fixtures:');
-  console.log(`  ${path.join(outputDir, 'shield.yaml')}       — policy from observed traffic`);
+  console.log(`  ${path.join(outputDir, 'shield.yaml')}       — Shield configuration from observed traffic (for @bolyra/shield; bolyra run rejects it)`);
   console.log(`  ${path.join(outputDir, 'dev-bundles.json')}  — dev proof bundles`);
   console.log(`  ${path.join(outputDir, 'replay-test.sh')}    — replay script`);
   console.log('');
@@ -104,7 +112,8 @@ export async function run(argv: string[]): Promise<void> {
     console.log(`  ${name}: ${info.allowed}x allowed, ${info.denied}x denied → bitmask ${info.suggestedBitmask}`);
   }
   console.log('');
-  console.log(`Next: bash ${path.join(outputDir, 'replay-test.sh')}`);
+  console.log('bolyra run needs a separate run-policy.yaml that you write and review (see bolyra run --help).');
+  console.log(`Then: bash ${path.join(outputDir, 'replay-test.sh')}`);
 }
 
 interface ToolInfo {
@@ -251,13 +260,20 @@ function generateReplayScript(receipts: ReceiptEntry[], tools: Map<string, ToolI
     '# replay-test.sh — generated from receipt analysis',
     '# Replays observed tool calls against a bolyra run instance.',
     '#',
-    '# Start your server first:',
-    '#   bolyra run --policy ./shield.yaml --dev -- <your server command>',
+    '# Start your server first (local testing only, mock verification):',
+    '#   bolyra run --dev --policy ./run-policy.yaml -- <your server command>',
+    '#',
+    '# run-policy.yaml is NOT generated. Write and review it yourself. bolyra run',
+    '# accepts only these fields and refuses to start on any other:',
+    '#   defaultDeny: <true|false>',
+    '#   tools.<name>.requireBitmask: <non-negative integer>',
+    '# The generated shield.yaml is a full Shield configuration (devMode, nonce,',
+    '# receipts). bolyra run rejects it. Use it with @bolyra/shield.',
     '#',
     '# Then run this script:',
     '#   bash replay-test.sh',
     '',
-    'ENDPOINT="${BOLYRA_ENDPOINT:-http://localhost:4100}"',
+    'ENDPOINT="${BOLYRA_ENDPOINT:-http://127.0.0.1:4100}"',
     '',
   ];
 
