@@ -1,7 +1,7 @@
 // @bolyra/ai — Bolyra ZKP authentication adapter for Vercel AI SDK.
 //
 // Three integration surfaces:
-//   - withBolyraAuth() — wraps a language model to inject auth into tool calls
+//   - withBolyraAuth() — wraps a language model; adds an auth header value to each model call's provider metadata
 //   - bolyraAuthMiddleware() — server-side verification for incoming requests
 //   - createBolyraTools() — Vercel AI SDK tool definitions for auth operations
 

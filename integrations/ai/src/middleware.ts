@@ -1,9 +1,12 @@
 /**
  * @bolyra/ai — withBolyraAuth()
  *
- * Wraps a Vercel AI SDK LanguageModelV1 using wrapLanguageModel() to inject
- * Bolyra ZKP authentication into tool calls. Supports direct mode (generates
- * proofs inline) and gateway mode (routes through a Bolyra gateway).
+ * Wraps a Vercel AI SDK LanguageModelV1 using wrapLanguageModel(). Before each
+ * model call it places an authorization header value in
+ * providerMetadata.bolyra.authHeader. It does not attach anything to tool
+ * calls or to a tool's execute(). Direct mode generates a proof bundle
+ * inline; gateway mode sets `Bearer <apiKey>`, or `Bearer gateway-anonymous`
+ * when no key is supplied, and never contacts the gateway URL.
  *
  * Dev mode uses createDevIdentities() from @bolyra/sdk for local development
  * without circuit artifacts.
@@ -19,8 +22,8 @@ import { encodeBundle, generateNonce, buildDevBundle as buildDevBundleUtil } fro
  * Wrap a language model with Bolyra ZKP authentication.
  *
  * In direct mode, generates a fresh proof bundle before each model call and
- * attaches it to the model's provider metadata. Tool call handlers downstream
- * can read the Bolyra auth context from the metadata.
+ * attaches it to the model call's provider metadata, where the wrapped
+ * provider model can read it. Tool handlers do not receive it.
  *
  * In gateway mode, attaches a gateway bearer token instead.
  *
@@ -56,7 +59,7 @@ export function withBolyraAuth(
         // Build proof bundle or gateway auth
         const authHeader = await buildAuthForConfig(config);
 
-        // Attach auth to provider metadata so downstream tool handlers can access it
+        // Attach auth to the model call's provider metadata
         const existingMetadata = params.providerMetadata ?? {};
         const bolyraMetadata = {
           ...(existingMetadata['bolyra'] as Record<string, unknown> ?? {}),
