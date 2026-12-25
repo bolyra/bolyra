@@ -343,9 +343,13 @@ export async function run(argv: string[]): Promise<void> {
           return;
         }
 
-        // Default-deny: explicit membership only. Object.hasOwn on a string
-        // name, so inherited properties and coerced non-string names never match.
-        if (policy.defaultDeny && !(typeof toolName === 'string' && Object.hasOwn(toolPolicy, toolName))) {
+        // Default-deny: explicit membership only, decided on the name the caller
+        // actually sent. Object.hasOwn on a string name, so inherited properties
+        // and coerced non-string names never match; and the raw name, not the
+        // display fallback, so a missing or null name never matches a policy
+        // that lists the empty-string key.
+        const sentName: unknown = msg?.params?.name;
+        if (policy.defaultDeny && !(typeof sentName === 'string' && Object.hasOwn(toolPolicy, sentName))) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32001, message: 'Bolyra policy denied: tool not in policy (defaultDeny enabled)' } }));
           process.stderr.write(JSON.stringify({ decision: 'deny', toolName, reason: 'defaultDeny: tool not in policy', timestamp: new Date().toISOString() }) + '\n');

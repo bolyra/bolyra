@@ -369,6 +369,24 @@ describe('bolyra run --policy', () => {
     },
   );
 
+  // Membership is decided on the name the caller actually sent. A policy that lists the
+  // empty-string key must not match a call whose name is missing or null.
+  it.each([[undefined], [null]])(
+    'defaultDeny: true does not match an empty-string policy key for a missing or null tool name (%j)',
+    async (name) => {
+      const withEmptyKey = ['defaultDeny: true', 'tools:', '  "": {}', '  read_file:', '    requireBitmask: 1', ''].join('\n');
+      const h = await startRun(['--dev', '--port', '0', '--policy', policyFile(withEmptyKey)]);
+      const res = await post(h.port, toolCall(name as unknown as string, devBundle(0xff)));
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe(-32001);
+      expect(res.body.error.message).toContain('defaultDeny');
+      expect(res.body.result).toBeUndefined();
+      // A call that really names the empty string is a listed tool and is still allowed.
+      const named = await post(h.port, toolCall('', devBundle(0xff)));
+      expect(named.status).toBe(200);
+    },
+  );
+
   // An explicitly supplied empty path must not fall back to "no policy",
   // which is the permissive default.
   it.each([
