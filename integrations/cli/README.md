@@ -266,17 +266,21 @@ not recognise.
 
 - The skeleton sets `defaultDeny: true` and never sets dev mode. Dev mode is
   the `--dev` flag of `bolyra run`, not a policy field.
+- `defaultDeny` is enforced by `bolyra run` only in versions after 0.10.0.
+  `@bolyra/cli` 0.10.0 and earlier ignore it, including when given a newly
+  generated skeleton: with those versions unlisted tools are not denied.
 - If you remove every tool, write `tools: {}` or delete the `tools` mapping. A
   bare `tools:` with nothing under it is rejected.
 - If no named tool was observed, the skeleton is a valid deny-all policy
-  (`defaultDeny: true`, `tools: {}`) and the output says so.
+  (`defaultDeny: true`, `tools: {}`) that needs no editing, and the output
+  says so.
 - After editing, see `bolyra run --help` for what `bolyra run` requires.
 
-**Limitation.** `--file` re-opens the file at its current size after each
-read, so lines appended while a read is in progress can be skipped and a live
-inventory from a growing file may undercount. For a live inventory, pipe
-stdin as shown above. Reading a file that is no longer being written is not
-affected.
+**Limitation.** `--file` is not a reliable live tail. After each read it
+re-opens the file at its current size, so lines appended between polling
+attempts, or while a read is in progress, are skipped and a live inventory can
+undercount. For a live inventory, pipe stdin as shown above. A file that is no
+longer being written is read in full.
 
 **Changed from 0.10.0.** `--suggest-policy` and `--output` used to emit
 `requireBitmask: 1` or `2` guessed from allow/deny history, and `--output`

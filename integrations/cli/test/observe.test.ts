@@ -10,14 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { PassThrough } from 'stream';
 import { parse as parseYaml } from 'yaml';
-import * as runModule from '../src/commands/run';
-
-/**
- * `parseRunPolicy` is bolyra run's strict policy parser. It is added by a
- * separate change; until both are present these cases are skipped.
- */
-const parseRunPolicy = (runModule as { parseRunPolicy?: (doc: unknown) => unknown }).parseRunPolicy;
-const itWithStrictRun = typeof parseRunPolicy === 'function' ? it : it.skip;
+import { parseRunPolicy } from '../src/commands/run';
 
 class ExitError extends Error {
   constructor(public readonly code: number | undefined) {
@@ -157,29 +150,29 @@ describe('bolyra observe --suggest-policy', () => {
     const diagnostic = stderr.join('\n');
     expect(diagnostic).toContain(`Error loading policy ${file}`);
     expect(diagnostic).toContain('OPERATOR_DECISION_REQUIRED');
-    if (parseRunPolicy) expect(diagnostic).toContain('tools.read_file.requireBitmask');
+    expect(diagnostic).toContain('tools.read_file.requireBitmask');
   });
 
-  itWithStrictRun('strict run: names the placeholder field, and accepts the file once every placeholder is replaced', async () => {
+  it('strict run: names the placeholder field, and accepts the file once every placeholder is replaced', async () => {
     const file = path.join(dir, 'shield.yaml');
     await observe(['--output', file], RECEIPTS);
     const text = fs.readFileSync(file, 'utf-8');
 
-    expect(() => parseRunPolicy!(parseYaml(text))).toThrow(
+    expect(() => parseRunPolicy(parseYaml(text))).toThrow(
       /tools\.read_file\.requireBitmask must be a non-negative integer, got "OPERATOR_DECISION_REQUIRED"/,
     );
 
     const edited = text.replace(/OPERATOR_DECISION_REQUIRED$/gm, '1');
-    expect(parseRunPolicy!(parseYaml(edited))).toEqual({
+    expect(parseRunPolicy(parseYaml(edited))).toEqual({
       defaultDeny: true,
       tools: { read_file: { requireBitmask: 1n }, write_file: { requireBitmask: 1n } },
     });
   });
 
-  itWithStrictRun('strict run: removing every tool needs `tools: {}` or no tools mapping, not a bare `tools:`', () => {
-    expect(() => parseRunPolicy!(parseYaml('defaultDeny: true\ntools:\n'))).toThrow(/tools must be a mapping/);
-    expect(parseRunPolicy!(parseYaml('defaultDeny: true\ntools: {}\n'))).toEqual({ defaultDeny: true, tools: {} });
-    expect(parseRunPolicy!(parseYaml('defaultDeny: true\n'))).toEqual({ defaultDeny: true, tools: {} });
+  it('strict run: removing every tool needs `tools: {}` or no tools mapping, not a bare `tools:`', () => {
+    expect(() => parseRunPolicy(parseYaml('defaultDeny: true\ntools:\n'))).toThrow(/tools must be a mapping/);
+    expect(parseRunPolicy(parseYaml('defaultDeny: true\ntools: {}\n'))).toEqual({ defaultDeny: true, tools: {} });
+    expect(parseRunPolicy(parseYaml('defaultDeny: true\n'))).toEqual({ defaultDeny: true, tools: {} });
   });
 
   it('explains how to remove every tool without leaving a bare `tools:`', async () => {
@@ -251,7 +244,8 @@ describe('bolyra observe --suggest-policy', () => {
     const help = stdout.join('\n');
     expect(help).toContain('Local testing only (mock verification):');
     expect(help).toContain('bolyra run --dev -- <server command> 2>&1 | bolyra observe --suggest-policy');
-    expect(help).toContain('--file can miss lines appended while it is reading');
+    expect(help).toContain('--file is not a reliable live tail');
+    expect(help).toContain('lines appended between polling attempts');
     expect(help).toContain('pipe stdin');
   });
 });

@@ -11,8 +11,9 @@
  *   bolyra run --dev -- npx some-server 2>&1 | bolyra observe
  *   bolyra observe --file /tmp/receipts.ndjson
  *
- * Known limitation: --file re-opens the file at its current size after each
- * read, so lines appended while a read is in progress can be skipped. Pipe
+ * Known limitation: --file is not a reliable live tail. After each read it
+ * re-opens the file at its current size (see startTailing), so lines appended
+ * between polling attempts, or while a read is in progress, are skipped. Pipe
  * stdin for a live inventory.
  */
 
@@ -62,8 +63,11 @@ skeleton is a valid deny-all policy. Tool names come from request traffic,
 including denied and unauthenticated requests. The skeleton never sets dev
 mode: that is the --dev flag of bolyra run.
 
-Limitation: --file can miss lines appended while it is reading, so a live
-inventory from a growing file may undercount. For a live inventory, pipe stdin.
+Limitation: --file is not a reliable live tail. After each read it re-opens
+the file at its current size, so lines appended between polling attempts, or
+while a read is in progress, are skipped and a live inventory can undercount.
+For a live inventory, pipe stdin. A file that is no longer being written is
+read in full.
 `.trim();
 
 /** One decision line. Parsed from untrusted input, so no field type is assumed. */
