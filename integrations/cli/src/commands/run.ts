@@ -1,6 +1,6 @@
 /**
  * bolyra run — spawn a stdio MCP server, wrap with Shield (auth),
- * expose over HTTP via Gateway. One command, production-ready.
+ * expose over HTTP on the loopback interface (127.0.0.1) only.
  *
  * Usage:
  *   bolyra run -- npx @modelcontextprotocol/server-filesystem /tmp
@@ -12,6 +12,14 @@ import { spawn, ChildProcess } from 'child_process';
 import * as http from 'http';
 import * as readline from 'readline';
 import { parseArgs } from 'node:util';
+import type { AddressInfo } from 'net';
+
+/**
+ * The listener binds to IPv4 loopback only. Passing no host to
+ * `server.listen` binds every interface, which would expose the wrapped
+ * server to the network.
+ */
+const LISTEN_HOST = '127.0.0.1';
 
 const HELP = `
 bolyra run — run any stdio MCP server with auth + HTTP exposure
@@ -20,10 +28,12 @@ Usage:
   bolyra run [options] -- <server command>
 
 Options:
-  --port <n>       HTTP port (default: 4100)
+  --port <n>       HTTP port on 127.0.0.1 (default: 4100)
   --dev            Dev mode (mock verification, no real ZKP)
   --policy <path>  Shield policy YAML file
   --help           Show this help
+
+The HTTP listener binds to 127.0.0.1 (loopback) only.
 
 Examples:
   bolyra run -- npx @modelcontextprotocol/server-filesystem /tmp
@@ -240,16 +250,18 @@ export async function run(argv: string[]): Promise<void> {
     });
   });
 
-  server.listen(port, () => {
+  server.listen(port, LISTEN_HOST, () => {
+    const bound = server.address() as AddressInfo;
+    const endpoint = `http://${bound.address}:${bound.port}`;
     const policyCount = Object.keys(toolPolicy).length;
     console.log(`@bolyra/cli — run`);
-    console.log(`  MCP endpoint: http://localhost:${port}`);
+    console.log(`  MCP endpoint: ${endpoint}`);
     console.log(`  Server:       ${serverArgs.join(' ')}`);
     console.log(`  Shield:       enabled (${devMode ? 'dev' : 'production'} mode)`);
     console.log(`  Transport:    stdio → http`);
     console.log(`  Policies:     ${policyCount > 0 ? `${policyCount} tools` : 'none (all verified calls pass)'}`);
     console.log(`  Receipts:     stderr`);
-    console.log(`  Health:       http://localhost:${port}/healthz`);
+    console.log(`  Health:       ${endpoint}/healthz`);
     console.log('');
   });
 
