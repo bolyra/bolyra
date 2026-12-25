@@ -19,6 +19,7 @@ updates:
       - "/integrations/openclaw"
       - "/integrations/payment-protocols"
       - "/integrations/approvals"
+      - "/integrations/adk"
       - "/delegation"
       - "/contracts"
       - "/circuits"

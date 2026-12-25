@@ -35,6 +35,7 @@
 /integrations/mcp/                      @saneGuy
 /integrations/shield/                   @saneGuy
 /integrations/approvals/                @saneGuy
+/integrations/adk/                      @saneGuy
 /delegation/                            @saneGuy
 /registry/                              @saneGuy
 /actions/replay-check/                  @saneGuy

@@ -1,0 +1,62 @@
+{
+  "name": "@bolyra/adk",
+  "version": "0.1.0",
+  "description": "Bolyra signed approvals for ADK TypeScript FunctionTool: the side effect runs only for a signed, argument-bound approval.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepare": "tsc",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test build-test/test/*.test.js",
+    "quickstart": "node examples/quickstart.mjs",
+    "pack-check": "bash scripts/pack-check.sh"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@bolyra/receipts": "0.12.2"
+  },
+  "peerDependencies": {
+    "@google/adk": "2.7.0"
+  },
+  "devDependencies": {
+    "@bolyra/approvals": "0.1.0",
+    "@google/adk": "2.7.0",
+    "@types/node": "^25.9.1",
+    "typescript": "^5.5.0"
+  },
+  "files": [
+    "dist/",
+    "src/",
+    "examples/",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bolyra/bolyra",
+    "directory": "integrations/adk"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "bolyra",
+    "adk",
+    "agent",
+    "tool-confirmation",
+    "approval",
+    "human-in-the-loop"
+  ],
+  "license": "Apache-2.0",
+  "type": "module"
+}
