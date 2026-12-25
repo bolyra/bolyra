@@ -4,7 +4,10 @@ import * as os from 'os';
 import * as path from 'path';
 
 // The packed tarball, installed into an empty project outside this checkout, run through its bin.
-// dist/ is built once in test/global-setup.js; packing uses --ignore-scripts so it never rebuilds.
+// dist/ is built once in test/global-setup.js. Packing runs in a private copy of the package, never in
+// the checkout: npm 10 runs the `prepare` script (tsc) on `npm pack` of a directory even with
+// --ignore-scripts, and a rebuild in the checkout would truncate dist/ under the suites that run the
+// built CLI in parallel workers. npm 11 skips `prepare`; the copy makes the result the same on both.
 const PACKAGE_ROOT = path.resolve(__dirname, '..');
 const FIXTURES = path.join(__dirname, 'fixtures');
 const SUBPROCESS_TIMEOUT_MS = 120_000;
@@ -15,10 +18,39 @@ function run(command: string, args: string[], cwd: string): { status: number | n
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
 
+/**
+ * Copy the whole package except node_modules into `stage`, so the manifest's `files` whitelist is
+ * exercised against everything the checkout holds (examples/, test/, configs). node_modules is
+ * linked, not copied, only so that a `prepare` run under npm 10 can rebuild the copy; it is not in
+ * `files`, and the suite asserts it is not packed.
+ */
+function stagePackage(stage: string): string {
+  fs.cpSync(PACKAGE_ROOT, stage, {
+    recursive: true,
+    filter: (source) => path.relative(PACKAGE_ROOT, source).split(path.sep)[0] !== 'node_modules',
+  });
+  fs.symlinkSync(path.join(PACKAGE_ROOT, 'node_modules'), path.join(stage, 'node_modules'), 'junction');
+  return stage;
+}
+
 let tmp: string;
 let consumer: string;
 let tarball: string;
 let packedFiles: string[];
+let distBeforePack: string;
+
+/** Identity of every built file in the checkout: a rewrite changes its mtime, and a replacement its inode, even when the bytes match. */
+function distFingerprint(): string {
+  const dist = path.join(PACKAGE_ROOT, 'dist');
+  return fs
+    .readdirSync(dist)
+    .sort()
+    .map((f) => {
+      const st = fs.statSync(path.join(dist, f));
+      return `${f} ${st.ino} ${st.size} ${st.mtimeMs}`;
+    })
+    .join('\n');
+}
 
 beforeAll(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bolyra-approvals-pack-'));
@@ -28,7 +60,9 @@ beforeAll(() => {
   fs.mkdirSync(packDir);
   fs.mkdirSync(consumer);
 
-  const packed = run(NPM, ['pack', '--ignore-scripts', '--json', '--pack-destination', packDir, '--cache', cache], PACKAGE_ROOT);
+  distBeforePack = distFingerprint();
+  const stage = stagePackage(path.join(tmp, 'stage'));
+  const packed = run(NPM, ['pack', '--ignore-scripts', '--json', '--pack-destination', packDir, '--cache', cache], stage);
   if (packed.status !== 0) throw new Error(`npm pack failed: ${packed.stderr}`);
   const info = JSON.parse(packed.stdout)[0] as { filename: string; files: { path: string }[] };
   packedFiles = info.files.map((f) => f.path).sort();
@@ -48,6 +82,12 @@ afterAll(() => {
 });
 
 describe('@bolyra/approvals packed tarball', () => {
+  it('does not rewrite the checkout\'s dist/ while packing', () => {
+    // Other suites run the built CLI from dist/ in parallel workers. A rebuild during packing
+    // truncates those files under them (npm 10 runs `prepare` on `npm pack` even with --ignore-scripts).
+    expect(distFingerprint()).toBe(distBeforePack);
+  });
+
   it('packs the built entry points, declarations and notices, and nothing else of the checkout', () => {
     for (const required of ['dist/cli.js', 'dist/index.js', 'dist/index.d.ts', 'dist/checks.js', 'dist/checks.d.ts', 'README.md', 'LICENSE', 'NOTICE', 'package.json']) {
       expect(packedFiles).toContain(required);
