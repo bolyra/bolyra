@@ -2,10 +2,13 @@
  * bolyra run — spawn a stdio MCP server, wrap with Shield (auth),
  * expose over HTTP on the loopback interface (127.0.0.1) only.
  *
+ * Dev mode only: run has no credential resolver, so without --dev it refuses
+ * to start (see the guard in run()).
+ *
  * Usage:
- *   bolyra run -- npx @modelcontextprotocol/server-filesystem /tmp
+ *   bolyra run --dev -- npx @modelcontextprotocol/server-filesystem /tmp
  *   bolyra run --port 8787 --dev -- node my-server.js
- *   bolyra run --policy shield.yaml -- npx some-mcp-server
+ *   bolyra run --dev --policy shield.yaml -- npx some-mcp-server
  */
 
 import { spawn, ChildProcess } from 'child_process';
@@ -29,16 +32,21 @@ Usage:
 
 Options:
   --port <n>       HTTP port on 127.0.0.1 (default: 4100)
-  --dev            Dev mode (mock verification, no real ZKP)
+  --dev            Dev mode (mock verification, no real ZKP). Required: see below
   --policy <path>  Shield policy YAML file
   --help           Show this help
 
 The HTTP listener binds to 127.0.0.1 (loopback) only.
 
+This command has no credential resolver, so it cannot verify production
+(non-dev) proof bundles. Without --dev it refuses to start. Dev mode accepts
+dev bundles with mock verification and is for local testing only. For
+production verification, use @bolyra/mcp with a resolveCredential.
+
 Examples:
-  bolyra run -- npx @modelcontextprotocol/server-filesystem /tmp
+  bolyra run --dev -- npx @modelcontextprotocol/server-filesystem /tmp
   bolyra run --port 8787 --dev -- node my-server.js
-  bolyra run --policy shield.yaml -- npx some-mcp-server
+  bolyra run --dev --policy shield.yaml -- npx some-mcp-server
 `.trim();
 
 export async function run(argv: string[]): Promise<void> {
@@ -108,6 +116,21 @@ export async function run(argv: string[]): Promise<void> {
     toolPolicy,
     maxProofAge: 300,
   };
+
+  // Fail closed at startup. Outside dev mode @bolyra/mcp's verifyBundle needs
+  // config.resolveCredential and throws without one. This command has no way
+  // to configure a resolver, so a production-mode run could never allow a
+  // tool call. Refuse to start instead of presenting a listener that looks
+  // production-ready. No resolver is invented and dev mode is never implied.
+  if (!devMode && typeof mcpConfig.resolveCredential !== 'function') {
+    console.error(
+      'Error: bolyra run cannot verify production (non-dev) proof bundles: ' +
+      'this command has no credential resolver. Refusing to start.\n' +
+      '  For local testing with dev bundles (mock verification, not for production), pass --dev.\n' +
+      '  For production verification, use @bolyra/mcp with a resolveCredential.',
+    );
+    process.exit(1);
+  }
 
   // Spawn the child MCP server
   const serverCmd = serverArgs[0];
@@ -218,22 +241,35 @@ export async function run(argv: string[]): Promise<void> {
         return;
       }
 
-      // Verify
-      const authCtx = await verifyBundle(bundle, mcpConfig);
-      if (!authCtx.verified) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: `Bolyra auth failed: ${authCtx.reason}` } }));
-        process.stderr.write(JSON.stringify({ decision: 'deny', toolName: msg?.params?.name, reason: authCtx.reason, timestamp: new Date().toISOString() }) + '\n');
-        return;
-      }
-
-      // Check tool policy
+      // Verify + policy. Anything thrown here is a denial: the caller gets a
+      // JSON-RPC error and the call is not forwarded. The error text goes to
+      // the stderr decision log only.
       const toolName = msg?.params?.name ?? '';
-      const decision = checkToolPolicy(toolName, authCtx, mcpConfig);
-      if (!decision.allowed) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32001, message: `Bolyra policy denied: ${decision.reason}` } }));
-        process.stderr.write(JSON.stringify({ decision: 'deny', toolName, reason: decision.reason, timestamp: new Date().toISOString() }) + '\n');
+      let authCtx: Awaited<ReturnType<typeof verifyBundle>>;
+      try {
+        authCtx = await verifyBundle(bundle, mcpConfig);
+        if (!authCtx.verified) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: `Bolyra auth failed: ${authCtx.reason}` } }));
+          process.stderr.write(JSON.stringify({ decision: 'deny', toolName: msg?.params?.name, reason: authCtx.reason, timestamp: new Date().toISOString() }) + '\n');
+          return;
+        }
+
+        // Check tool policy
+        const decision = checkToolPolicy(toolName, authCtx, mcpConfig);
+        if (!decision.allowed) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32001, message: `Bolyra policy denied: ${decision.reason}` } }));
+          process.stderr.write(JSON.stringify({ decision: 'deny', toolName, reason: decision.reason, timestamp: new Date().toISOString() }) + '\n');
+          return;
+        }
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        if (!res.headersSent) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32603, message: 'Bolyra auth error: verification could not be completed; request denied' } }));
+        }
+        process.stderr.write(JSON.stringify({ decision: 'deny', toolName: msg?.params?.name, reason: `verifier error: ${detail}`, timestamp: new Date().toISOString() }) + '\n');
         return;
       }
 
