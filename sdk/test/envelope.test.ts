@@ -387,9 +387,11 @@ describe('envelopeFromSnarkjsProof', () => {
     expect(env.circuit.vkeyHash).toBe(hash);
   });
 
-  it('metadata.prover is set', () => {
+  it('metadata.prover names the version in sdk/package.json', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { version } = require('../package.json') as { version: string };
     const env = envelopeFromSnarkjsProof('HumanUniqueness', mockProof, mockSignals);
-    expect(env.metadata?.prover).toBeTruthy();
+    expect(env.metadata?.prover).toBe(`@bolyra/sdk@${version}`);
   });
 
   it('metadata.timestamp is a valid ISO string', () => {
