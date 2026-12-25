@@ -102,6 +102,15 @@ provenance attestation and no release tag.
 - The approval boundary checks added on main before any release now live in `@bolyra/approvals`; they
   were never part of a published `@bolyra/receipts`.
 
+### Fixed
+
+- The package failed to load with `ERR_REQUIRE_ESM` where Node cannot `require()` an ES module: the AWS
+  Lambda Node.js 22 runtime, and any Node started with `--no-experimental-require-module`. The package
+  is CommonJS and depended on `@noble/secp256k1` 2.x, which is published as an ES module only. Signing
+  and verification now use `@noble/curves` (pinned to 1.9.7), which ships both formats. Signatures are
+  byte-identical to 0.12.1 and the public API is unchanged. Published `0.12.1` is affected; this
+  fix is not yet in a published version.
+
 ## @bolyra/evc-conformance 0.7.1 (2026-12-25) and the reference hosts in `spec/`
 
 ### Fixed
