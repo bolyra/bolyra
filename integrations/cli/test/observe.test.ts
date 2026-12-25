@@ -326,6 +326,58 @@ describe('bolyra observe --suggest-policy', () => {
     expect(parseYaml(text).tools).toEqual({ t: { requireBitmask: PLACEHOLDER } });
   });
 
+  // eslint-disable-next-line no-control-regex
+  const stripAnsi = (line: string) => line.replace(/\x1b\[[0-9;]*m/g, '');
+
+  it('aligns the live table header with its data rows', async () => {
+    const out = await observe([], [
+      { decision: 'allow', toolName: 'read_file', did: 'did:bolyra:dev:0x7b', score: 100, timestamp: '2026-06-23T00:00:00Z' },
+      { decision: 'deny', toolName: 'write_file', reason: 'missing proof' },
+    ]);
+    const lines = out.split('\n').map(stripAnsi);
+    const header = lines.find((l) => l.startsWith('TIME'))!;
+    const allowRow = lines.find((l) => l.includes('ALLOW') && l.includes('read_file'))!;
+    const denyRow = lines.find((l) => l.includes('DENY') && l.includes('write_file'))!;
+
+    expect(allowRow.indexOf('read_file')).toBe(header.indexOf('TOOL'));
+    expect(denyRow.indexOf('write_file')).toBe(header.indexOf('TOOL'));
+    expect(allowRow.indexOf('ALLOW') - 2).toBe(header.indexOf('DECISION'));
+    expect(allowRow.indexOf('yra:dev:0x7b')).toBe(header.indexOf('AGENT'));
+    expect(allowRow.indexOf('score 100')).toBe(header.indexOf('DETAIL'));
+    expect(denyRow.indexOf('missing proof')).toBe(header.indexOf('DETAIL'));
+  });
+
+  it('renders a tool named (unknown) differently from a tool named "(unknown)" with literal quotes', async () => {
+    const out = await observe(['--suggest-policy'], [
+      { decision: 'allow', toolName: '(unknown)', score: 100 },
+      { decision: 'allow', toolName: '"(unknown)"', score: 100 },
+      { decision: 'allow', toolName: '"(unknown)"', score: 100 },
+      { decision: 'deny', reason: 'missing proof' },
+    ]);
+    // Three distinct rows in the summary: plain label quoted once, the
+    // quoted name quoted again, and the unnamed row bare.
+    expect(out).toMatch(/^"\(unknown\)"\s+1\s+0\b/m);
+    expect(out).toMatch(/^"\\"\(unknown\)\\""\s+2\s+0\b/m);
+    expect(out).toMatch(/^\(unknown\)\s+0\s+1\b/m);
+    // Both are separate policy entries.
+    expect(out).toContain('  "(unknown)":');
+    expect(out).toContain('  "\\"(unknown)\\"":');
+  });
+
+  it('renders a missing deny reason differently from a literal reason "no reason recorded" in the live feed', async () => {
+    const out = await observe([], [
+      { decision: 'deny', toolName: 'tool_missing' },
+      { decision: 'deny', toolName: 'tool_literal', reason: 'no reason recorded' },
+      { decision: 'deny', toolName: 'tool_plain', reason: 'missing proof' },
+    ]);
+    const rows = out.split('\n').map(stripAnsi);
+    const detail = (tool: string) => rows.find((l) => l.includes(tool))!.split(/\s{2,}/).pop();
+
+    expect(detail('tool_missing')).toBe('no reason recorded');
+    expect(detail('tool_literal')).toBe('"no reason recorded"');
+    expect(detail('tool_plain')).toBe('missing proof');
+  });
+
   it('writes a skeleton that denies everything when no tool was observed', async () => {
     const file = path.join(dir, 'shield.yaml');
     await observe(['--output', file], ['not json', { unrelated: true }]);

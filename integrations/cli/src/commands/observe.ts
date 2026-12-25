@@ -142,7 +142,7 @@ export async function run(argv: string[]): Promise<void> {
   console.log('Bolyra observe — live activity viewer');
   console.log('Waiting for receipts...\n');
   console.log(
-    pad('TIME', 8) +
+    pad('TIME', 9) +
     pad('DECISION', 10) +
     pad('TOOL', 30) +
     pad('AGENT', 20) +
@@ -227,7 +227,7 @@ export async function run(argv: string[]): Promise<void> {
       const icon = '\x1b[32m✓ ALLOW\x1b[0m';
       const did = typeof receipt.did === 'string' ? oneLine(receipt.did.slice(-12)) : '';
       const detail = `score ${oneLine(String(receipt.score ?? '?'))}`;
-      console.log(pad(ts, 8) + pad(icon, 19) + pad(shown, 30) + pad(did, 20) + detail);
+      console.log(pad(ts, 9) + pad(icon, 19) + pad(shown, 30) + pad(did, 20) + detail);
     } else {
       totalDeny++;
       st.denied++;
@@ -240,7 +240,7 @@ export async function run(argv: string[]): Promise<void> {
         st.otherReasons = (st.otherReasons ?? 0) + 1;
       }
       const icon = '\x1b[31m✗ DENY \x1b[0m';
-      console.log(pad(ts, 8) + pad(icon, 19) + pad(shown, 30) + pad('', 20) + oneLine(reason ?? NO_REASON_LABEL));
+      console.log(pad(ts, 9) + pad(icon, 19) + pad(shown, 30) + pad('', 20) + (reason === undefined ? NO_REASON_LABEL : displayLiteral(reason, NO_REASON_LABEL)));
     }
   }
 
@@ -266,11 +266,20 @@ function pad(s: string, width: number): string {
 }
 
 /**
- * Tool name as shown in the tables. A tool literally named like the
- * unnamed-requests label is quoted so the two rows are distinguishable.
+ * Untrusted text as shown in the tables. A value that reads like `label`, or
+ * that already starts with a quotation mark, is JSON-quoted so it cannot be
+ * mistaken for the unquoted label or for another value's quoted form.
  */
+function displayLiteral(value: string, label: string): string {
+  const text = oneLine(value);
+  return text.trim() === label || text.trimStart().startsWith('"')
+    ? oneLine(JSON.stringify(value))
+    : text;
+}
+
+/** Tool name as shown in the tables. */
 function displayName(tool: string): string {
-  return tool === UNNAMED_LABEL ? JSON.stringify(tool) : oneLine(tool);
+  return displayLiteral(tool, UNNAMED_LABEL);
 }
 
 function hasRequests(st: ToolStats | undefined): st is ToolStats {
