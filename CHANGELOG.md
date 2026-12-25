@@ -64,7 +64,7 @@ provenance attestation and no release tag.
   (a development dependency of this package, for the example only) and a deliberately broken adapter.
   Not included in the npm package.
 
-## @bolyra/sdk (Unreleased)
+## @bolyra/sdk 0.6.2 (2026-12-25)
 
 ### Fixed
 
@@ -73,7 +73,7 @@ provenance attestation and no release tag.
   on them) threw `TypeError: Cannot read properties of null`. A failure after Poseidon initialization could
   leave later calls throwing until process restart. All callers now await a single
   initialization, and a failed one is retried on the next call. The failure was an exception, not a
-  wrong result. Published `0.6.1` and earlier are affected; this fix is not yet in a published version.
+  wrong result. Published `0.6.1` and earlier are affected; fixed in `0.6.2`.
 
 ### Tests
 
@@ -102,7 +102,7 @@ provenance attestation and no release tag.
 - The approval boundary checks added on main before any release now live in `@bolyra/approvals`; they
   were never part of a published `@bolyra/receipts`.
 
-## Reference hosts (`spec/`, vendored into `@bolyra/evc-conformance`, unreleased)
+## @bolyra/evc-conformance 0.7.1 (2026-12-25) and the reference hosts in `spec/`
 
 ### Fixed
 
@@ -113,8 +113,8 @@ provenance attestation and no release tag.
   around the object, the failure-class precedence and the 30 public `host_behavior` vectors are
   unchanged. No contract text or vector-set version changes.
 - The vendored copy in `integrations/evc-conformance/vendor/reference-host.js` and `MANIFEST.json`
-  are regenerated. No `@bolyra/evc-conformance` release is cut by this change; the published 0.7.0
-  carries the earlier host.
+  are regenerated. `@bolyra/evc-conformance` 0.7.1 ships this host; the published 0.7.0 carries the
+  earlier one. The conformance runner and the vector set (0.11.0, 126 vectors) are unchanged.
 
 ### Tests
 

@@ -38,7 +38,7 @@ bolyra/
 │   ├── scripts/      # compile.js + 9 benchmarks (groth16/plonk/rapidsnark)
 │   └── build/        # .r1cs, .zkey, .vkey, pot16.ptau, rapidsnark_prover
 ├── contracts/        # Hardhat — Solidity verifiers + on-chain registry
-├── sdk/              # @bolyra/sdk v0.6.1 (TypeScript, public API)
+├── sdk/              # @bolyra/sdk v0.6.2 (TypeScript, public API)
 ├── sdk-python/       # bolyra (Python — pure types + subprocess bridge to JS)
 ├── integrations/     # langchain/, crewai/, openai-agents/ (bolyra-agents on PyPI), mcp/, openclaw/, payment-protocols/, gateway/, shield/, ai/, cli/,
 │                     #   receipts/ (@bolyra/receipts), approvals/ (@bolyra/approvals — approval boundary checks), mpp-payments/ (@bolyra/mpp), evc-conformance/ (@bolyra/evc-conformance — vendored conformance suite, sync via scripts/sync.js), hosted-verify/ (Cloudflare Worker preview)
