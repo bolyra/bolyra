@@ -353,6 +353,36 @@ describe('binding', () => {
     assert.equal(world.decisions[0].cause, 'binding threw: no tenant for secret-account-42');
   });
 
+  it('a binding whose property getter throws blocks the call without leaking the message', async () => {
+    const hostile = () => ({
+      requester: REQUESTER,
+      get audience(): string { throw new Error('GETTER_SECRET tenant=acme-internal'); },
+    });
+    const { world, pending } = await paused(BASE, { binding: hostile });
+    await world.send([answerPart(sign(world, pending))]);
+    assertBlocked(world, 'binding_failed');
+    assert.doesNotMatch(JSON.stringify(world.toolResponses), /GETTER_SECRET|acme-internal/);
+    assert.match(String(world.decisions[0].cause), /GETTER_SECRET/);
+  });
+
+  it('a binding whose values change between reads is read once', async () => {
+    let reads = 0;
+    const shifty = () => ({
+      requester: REQUESTER,
+      get audience(): string { reads += 1; return reads === 1 ? 'records-a' : 'records-b'; },
+    });
+    const { world, pending } = await paused(BASE, { binding: shifty });
+    await world.send([answerPart(sign(world, pending))]);
+    assert.equal(reads, 1);
+    assert.deepEqual(world.dispatches, [{ tool: 'delete_records', args: toArgs(BASE) }]);
+  });
+
+  it('a binding that does not return an object blocks the call', async () => {
+    const { world, pending } = await paused(BASE, { binding: (() => 'user:user-1') as never });
+    await world.send([answerPart(sign(world, pending))]);
+    assertBlocked(world, 'binding_failed');
+  });
+
   for (const [label, value] of [
     ['an empty requester', { requester: '', audience: 'records-a' }],
     ['a missing audience', { requester: REQUESTER }],
@@ -467,18 +497,18 @@ describe('construction', () => {
     assert.throws(() => operationIdFor({ sessionId: 's', functionCallId: ':'.repeat(85) }), /257 characters; the maximum is 256/);
   });
 
-  it('an operation id at the limit signs and dispatches; one over is refused at the tool', async () => {
-    const longest = 'f'.repeat(254 - 36 - 1); // leaves room for a 36-character session id and the colon
-    const ok = await pauseOn(BASE, longest, { sessionId: 's'.repeat(36) });
+  it('an operation id of exactly 256 characters signs and dispatches; 257 is refused at the tool', async () => {
+    const session = 's'.repeat(36);
+    const ok = await pauseOn(BASE, 'f'.repeat(219), { sessionId: session }); // 36 + 1 + 219 = 256
     ok.world.clockMs = NOW;
-    assert.equal(operationFor(ok.world, ok.pending).length, 254);
+    assert.equal(operationFor(ok.world, ok.pending).length, 256);
     await ok.world.send([answerPart(sign(ok.world, ok.pending))]);
     assert.equal(ok.world.dispatches.length, 1);
     assert.deepEqual(ok.world.errors, []);
 
-    const over = await pauseOn(BASE, 'f'.repeat(300));
+    const over = await pauseOn(BASE, 'f'.repeat(220), { sessionId: session }); // 257
     over.world.clockMs = NOW;
-    assert.throws(() => operationFor(over.world, over.pending), RangeError);
+    assert.throws(() => operationFor(over.world, over.pending), /257 characters; the maximum is 256/);
     await over.world.send([answerPart(sign(over.world, over.pending, { binding: { operationId: 'chosen-by-approver' } }))]);
     assertBlocked(over.world, 'binding_failed');
     assert.throws(() => operationIdFor({ sessionId: '', functionCallId: 'f' }), /non-empty/);

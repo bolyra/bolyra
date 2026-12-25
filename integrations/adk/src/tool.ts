@@ -278,20 +278,27 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
       return blocked('malformed_input', 'tool arguments are not JSON');
     }
 
-    let expected: ExpectedBinding;
+    // Everything read from the developer's binding function is read inside this block, once, so
+    // an exception from the function OR from a property getter is contained, and the values
+    // checked here are the values used below.
+    let requester: unknown;
+    let audience: unknown;
+    let chosenOperationId: unknown;
     try {
-      expected = binding({ args: deepFreeze(argsCopy), call: Object.freeze({ ...call }) });
+      const expected: ExpectedBinding = binding({ args: deepFreeze(argsCopy), call: Object.freeze({ ...call }) });
+      if (!isPlainObject(expected)) throw new TypeError('binding did not return an object');
+      requester = expected.requester;
+      audience = expected.audience;
+      chosenOperationId = expected.operationId;
     } catch (error) {
       return blocked('binding_failed', `binding threw: ${error instanceof Error ? error.message : String(error)}`);
     }
-    if (!isPlainObject(expected) || !nonEmpty(expected.requester) || !nonEmpty(expected.audience)) {
+    if (!nonEmpty(requester) || !nonEmpty(audience)) {
       return blocked('binding_failed', 'binding must return a non-empty requester and audience');
     }
-    if (expected.operationId !== undefined && !nonEmpty(expected.operationId)) {
-      return blocked('binding_failed', 'binding returned an empty operationId');
-    }
-    if (expected.operationId !== undefined) {
-      operationId = expected.operationId;
+    if (chosenOperationId !== undefined) {
+      if (!nonEmpty(chosenOperationId)) return blocked('binding_failed', 'binding returned an empty or non-string operationId');
+      operationId = chosenOperationId;
     } else {
       try {
         operationId = operationIdFor(call);
@@ -306,7 +313,7 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
         {
           receipt: receipt as SignedReceipt<ApprovalReceiptPayload>,
           expectedSigner,
-          context: { requester: expected.requester, audience: expected.audience, tool: name, operationId },
+          context: { requester, audience, tool: name, operationId },
           argumentsJson,
           attemptId,
           ...(policy === 'single-use' ? { consume } : {}),
