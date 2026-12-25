@@ -112,6 +112,13 @@ can stop an existing invocation from working. The output of `bolyra observe --su
   comments, so a crafted name cannot add policy entries. A receipt whose tool name is not a string
   no longer crashes the viewer. Requests with no usable tool name are counted separately and shown
   as `(unknown)`; a tool literally named `(unknown)` is listed as a tool.
+- `bolyra observe` display and counting corrections: table columns keep a separating space when a
+  tool name is 30 characters or longer; a tool literally named `(unknown)` is printed in quotes so
+  it differs from the unnamed-requests row; denials past the 20 recorded reasons per tool and
+  denials with no reason are counted as unquoted aggregates (`other reasons not listed`, `no reason
+  recorded`) and no longer share a count with a literal reason of the same text. Empty, missing and
+  non-string tool names all count as unnamed. The help and README state that the inventory is
+  produced on stdin EOF or Ctrl+C and that `--file` keeps polling after EOF.
 
 ### Known limitation
 

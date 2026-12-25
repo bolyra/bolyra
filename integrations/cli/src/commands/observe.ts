@@ -30,7 +30,6 @@ export const OPERATOR_DECISION_REQUIRED = 'OPERATOR_DECISION_REQUIRED';
 
 /** Distinct deny reasons kept per tool; further ones are counted together. */
 const MAX_REASONS_PER_TOOL = 20;
-const OTHER_REASONS = '(other reasons)';
 /**
  * Display label for requests that carried no usable tool name. Display only:
  * it is never a key in the tool map, so a tool literally named "(unknown)"
@@ -50,13 +49,19 @@ Local testing only (mock verification):
 
 Options:
   --file <path>       Read receipts from a file (instead of stdin)
-  --suggest-policy    After input ends or Ctrl+C, print a tool inventory
-                      (allow/deny counts, recorded deny reasons) and a policy
-                      skeleton
+  --suggest-policy    Print a tool inventory (allow/deny counts, recorded
+                      deny reasons) and a policy skeleton
   --output <path>     Write the policy skeleton to a file
   --help              Show this help
 
+The inventory and policy skeleton are produced on stdin EOF or Ctrl+C. With
+--file, polling continues after EOF. Press Ctrl+C to finish, or redirect a
+saved file through stdin for a one-shot inventory.
+
 Only lines whose decision is exactly "allow" or "deny" are counted.
+Empty, missing and non-string tool names are counted together as unnamed
+requests. They are shown as ${UNNAMED_LABEL} and are never policy entries. A tool
+literally named ${UNNAMED_LABEL} is shown in quotes and is listed as a tool.
 
 The inventory reports what was observed. It does not recommend permissions:
 no requireBitmask value is inferred from allow/deny history. In the skeleton
@@ -88,8 +93,16 @@ interface Receipt {
 interface ToolStats {
   allowed: number;
   denied: number;
-  /** Recorded deny reason -> count. */
+  /** Recorded deny reason -> count. Keys are reason strings exactly as received. */
   denyReasons: Map<string, number>;
+  /**
+   * Denials whose reason was not recorded because the tool already had
+   * MAX_REASONS_PER_TOOL distinct reasons. Kept out of `denyReasons` so no
+   * reason string is reserved.
+   */
+  otherReasons?: number;
+  /** Denials that carried no reason (missing, empty or not a string). */
+  noReason?: number;
 }
 
 export async function run(argv: string[]): Promise<void> {
@@ -129,7 +142,7 @@ export async function run(argv: string[]): Promise<void> {
   console.log('Bolyra observe — live activity viewer');
   console.log('Waiting for receipts...\n');
   console.log(
-    pad('TIME', 8) +
+    pad('TIME', 9) +
     pad('DECISION', 10) +
     pad('TOOL', 30) +
     pad('AGENT', 20) +
@@ -187,10 +200,13 @@ export async function run(argv: string[]): Promise<void> {
     if (receipt.decision !== 'allow' && receipt.decision !== 'deny') return;
 
     // Receipt lines are untrusted input: the tool name is whatever a caller sent.
+    // An empty name is treated as no name: bolyra run logs a missing name as "",
+    // so the two cannot be told apart, and an unnamed request is never a policy
+    // entry (it stays denied under the generated defaultDeny).
     const tool = typeof receipt.toolName === 'string' && receipt.toolName !== ''
       ? receipt.toolName
       : undefined;
-    const shown = oneLine(tool ?? UNNAMED_LABEL);
+    const shown = tool === undefined ? UNNAMED_LABEL : displayName(tool);
     const ts = typeof receipt.timestamp === 'string' || typeof receipt.timestamp === 'number'
       ? oneLine(new Date(receipt.timestamp).toLocaleTimeString('en-US', { hour12: false }))
       : '--:--:--';
@@ -211,15 +227,20 @@ export async function run(argv: string[]): Promise<void> {
       const icon = '\x1b[32m✓ ALLOW\x1b[0m';
       const did = typeof receipt.did === 'string' ? oneLine(receipt.did.slice(-12)) : '';
       const detail = `score ${oneLine(String(receipt.score ?? '?'))}`;
-      console.log(pad(ts, 8) + pad(icon, 19) + pad(shown, 30) + pad(did, 20) + detail);
+      console.log(pad(ts, 9) + pad(icon, 19) + pad(shown, 30) + pad(did, 20) + detail);
     } else {
       totalDeny++;
       st.denied++;
-      const reason = typeof receipt.reason === 'string' && receipt.reason !== '' ? receipt.reason : 'unknown';
-      const key = st.denyReasons.has(reason) || st.denyReasons.size < MAX_REASONS_PER_TOOL ? reason : OTHER_REASONS;
-      st.denyReasons.set(key, (st.denyReasons.get(key) ?? 0) + 1);
+      const reason = typeof receipt.reason === 'string' && receipt.reason !== '' ? receipt.reason : undefined;
+      if (reason === undefined) {
+        st.noReason = (st.noReason ?? 0) + 1;
+      } else if (st.denyReasons.has(reason) || st.denyReasons.size < MAX_REASONS_PER_TOOL) {
+        st.denyReasons.set(reason, (st.denyReasons.get(reason) ?? 0) + 1);
+      } else {
+        st.otherReasons = (st.otherReasons ?? 0) + 1;
+      }
       const icon = '\x1b[31m✗ DENY \x1b[0m';
-      console.log(pad(ts, 8) + pad(icon, 19) + pad(shown, 30) + pad('', 20) + oneLine(reason));
+      console.log(pad(ts, 9) + pad(icon, 19) + pad(shown, 30) + pad('', 20) + (reason === undefined ? NO_REASON_LABEL : displayLiteral(reason, NO_REASON_LABEL)));
     }
   }
 
@@ -233,8 +254,32 @@ export async function run(argv: string[]): Promise<void> {
   });
 }
 
+/** Label for a denial that carried no reason. Never quoted, unlike a real reason. */
+const NO_REASON_LABEL = 'no reason recorded';
+
+/**
+ * Pad a table cell. A value that fills or overflows its column still gets one
+ * separating space, so it cannot run into the next column.
+ */
 function pad(s: string, width: number): string {
-  return s.padEnd(width);
+  return s.length < width ? s.padEnd(width) : `${s} `;
+}
+
+/**
+ * Untrusted text as shown in the tables. A value that reads like `label`, or
+ * that already starts with a quotation mark, is JSON-quoted so it cannot be
+ * mistaken for the unquoted label or for another value's quoted form.
+ */
+function displayLiteral(value: string, label: string): string {
+  const text = oneLine(value);
+  return text.trim() === label || text.trimStart().startsWith('"')
+    ? oneLine(JSON.stringify(value))
+    : text;
+}
+
+/** Tool name as shown in the tables. */
+function displayName(tool: string): string {
+  return displayLiteral(tool, UNNAMED_LABEL);
 }
 
 function hasRequests(st: ToolStats | undefined): st is ToolStats {
@@ -248,7 +293,7 @@ function printSummary(stats: Map<string, ToolStats>, unnamed: ToolStats, allow: 
   console.log(pad('TOOL', 30) + pad('ALLOWED', 10) + pad('DENIED', 10));
   console.log('-'.repeat(50));
   for (const [tool, st] of stats) {
-    console.log(pad(oneLine(tool), 30) + pad(String(st.allowed), 10) + pad(String(st.denied), 10));
+    console.log(pad(displayName(tool), 30) + pad(String(st.allowed), 10) + pad(String(st.denied), 10));
   }
   if (hasRequests(unnamed)) {
     console.log(pad(UNNAMED_LABEL, 30) + pad(String(unnamed.allowed), 10) + pad(String(unnamed.denied), 10));
@@ -261,11 +306,18 @@ function oneLine(s: string): string {
   return s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
 }
 
-/** `"reason" (count)` pairs, most frequent first. JSON-quoted, so always one line. */
+/**
+ * `"reason" (count)` pairs, most frequent first. Recorded reasons are
+ * JSON-quoted, so each is one line and a literal reason can never be mistaken
+ * for the two unquoted aggregates that follow them.
+ */
 function formatReasons(st: ToolStats): string[] {
-  return [...st.denyReasons.entries()]
+  const out = [...st.denyReasons.entries()]
     .sort((a, b) => b[1] - a[1])
     .map(([reason, n]) => `${JSON.stringify(reason)} (${n})`);
+  if (st.noReason) out.push(`${NO_REASON_LABEL} (${st.noReason})`);
+  if (st.otherReasons) out.push(`other reasons not listed (${st.otherReasons})`);
+  return out;
 }
 
 /**
@@ -337,7 +389,7 @@ function printInventory(stats: Map<string, ToolStats>, unnamed: ToolStats) {
   for (const [tool, st] of stats) {
     const reasons = formatReasons(st);
     console.log(
-      pad(oneLine(tool), 30) + pad(String(st.allowed), 10) + pad(String(st.denied), 10) +
+      pad(displayName(tool), 30) + pad(String(st.allowed), 10) + pad(String(st.denied), 10) +
       (reasons.length > 0 ? reasons.join(', ') : '-'),
     );
   }

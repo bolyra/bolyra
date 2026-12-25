@@ -247,9 +247,135 @@ describe('bolyra observe --suggest-policy', () => {
 
     // Both rows appear in the tables with their own counts.
     expect(out).toContain('Total: 5 requests (1 allowed, 4 denied)');
-    expect(out).toMatch(/^\(unknown\)\s+1\s+1\b/m);
+    // The literal tool name is quoted, so the two rows cannot be confused.
+    expect(out).toMatch(/^"\(unknown\)"\s+1\s+1\b/m);
     expect(out).toMatch(/^\(unknown\)\s+0\s+3\b/m);
     expect(out).toContain('Review each permission or remove the tool');
+  });
+
+  // bolyra run logs a missing name as "", so an empty name cannot be told
+  // apart from no name. All three are unnamed and never become policy entries.
+  it('counts empty, missing and non-string tool names together as unnamed', async () => {
+    const file = path.join(dir, 'shield.yaml');
+    const out = await observe(['--suggest-policy', '--output', file], [
+      { decision: 'allow', toolName: '', did: 'did:bolyra:dev:0x7b', score: 100 },
+      { decision: 'deny', reason: 'missing proof' },
+      { decision: 'deny', toolName: 7, reason: 'missing proof' },
+    ]);
+
+    const text = fs.readFileSync(file, 'utf-8');
+    expect(parseYaml(text)).toEqual({ defaultDeny: true, tools: {} });
+    expect(text).toContain('# 3 observed request(s) carried no usable tool name and are not listed.');
+    expect(out).toMatch(/^\(unknown\)\s+1\s+2\b/m);
+    expect(out).toContain('No named tool was observed.');
+  });
+
+  it('keeps a separator between a long tool name and its counts', async () => {
+    const name30 = 'retrieve_customer_accounts_202';
+    const name31 = 'retrieve_customer_accounts_2026';
+    expect(name30).toHaveLength(30);
+    const out = await observe(['--suggest-policy'], [
+      { decision: 'allow', toolName: name30, did: 'did:bolyra:dev:0x7b', score: 100 },
+      { decision: 'allow', toolName: name31, did: 'did:bolyra:dev:0x7b', score: 100 },
+      { decision: 'deny', toolName: name31, reason: 'missing proof' },
+    ]);
+
+    // Summary and inventory rows: name, space, counts.
+    expect(out.match(new RegExp(`^${name30} +1 +0\\b`, 'gm'))).toHaveLength(2);
+    expect(out.match(new RegExp(`^${name31} +1 +1\\b`, 'gm'))).toHaveLength(2);
+    expect(out).not.toContain(`${name30}1`);
+    expect(out).not.toContain(`${name31}1`);
+    // Live rows: the name does not run into the next column either.
+    expect(out).toContain(`${name31} yra:dev:0x7b`);
+    expect(out).toMatch(new RegExp(`${name31} +missing proof`));
+  });
+
+  it('keeps the overflow and no-reason counts apart from literal reasons at the 20-reason limit', async () => {
+    const lines: unknown[] = [];
+    // 18 distinct reasons, then the two literals: exactly 20 recorded reasons.
+    for (let i = 1; i <= 18; i++) lines.push({ decision: 'deny', toolName: 't', reason: `reason-${i}` });
+    lines.push({ decision: 'deny', toolName: 't', reason: '(other reasons)' });
+    lines.push({ decision: 'deny', toolName: 't', reason: 'unknown' });
+    // Past the limit: three new reasons overflow. Recorded reasons still count.
+    lines.push({ decision: 'deny', toolName: 't', reason: 'reason-19' });
+    lines.push({ decision: 'deny', toolName: 't', reason: 'reason-20' });
+    lines.push({ decision: 'deny', toolName: 't', reason: 'reason-19' });
+    lines.push({ decision: 'deny', toolName: 't', reason: 'reason-1' });
+    // No reason at all: missing, empty and non-string.
+    lines.push({ decision: 'deny', toolName: 't' });
+    lines.push({ decision: 'deny', toolName: 't', reason: '' });
+    lines.push({ decision: 'deny', toolName: 't', reason: 5 });
+
+    const file = path.join(dir, 'shield.yaml');
+    const out = await observe(['--suggest-policy', '--output', file], lines);
+    const text = fs.readFileSync(file, 'utf-8');
+
+    for (const where of [out, text]) {
+      // Literal reasons keep their own counts.
+      expect(where).toContain('"(other reasons)" (1)');
+      expect(where).toContain('"unknown" (1)');
+      expect(where).toContain('"reason-1" (2)');
+      expect(where).toContain('"reason-18" (1)');
+      // Aggregates are unquoted and counted separately.
+      expect(where).toContain('other reasons not listed (3)');
+      expect(where).toContain('no reason recorded (3)');
+      expect(where).not.toContain('"reason-19"');
+      expect(where).not.toContain('"reason-20"');
+    }
+    expect(out).toMatch(/^t\s+0\s+27\b/m);
+    expect(parseYaml(text).tools).toEqual({ t: { requireBitmask: PLACEHOLDER } });
+  });
+
+  // eslint-disable-next-line no-control-regex
+  const stripAnsi = (line: string) => line.replace(/\x1b\[[0-9;]*m/g, '');
+
+  it('aligns the live table header with its data rows', async () => {
+    const out = await observe([], [
+      { decision: 'allow', toolName: 'read_file', did: 'did:bolyra:dev:0x7b', score: 100, timestamp: '2026-06-23T00:00:00Z' },
+      { decision: 'deny', toolName: 'write_file', reason: 'missing proof' },
+    ]);
+    const lines = out.split('\n').map(stripAnsi);
+    const header = lines.find((l) => l.startsWith('TIME'))!;
+    const allowRow = lines.find((l) => l.includes('ALLOW') && l.includes('read_file'))!;
+    const denyRow = lines.find((l) => l.includes('DENY') && l.includes('write_file'))!;
+
+    expect(allowRow.indexOf('read_file')).toBe(header.indexOf('TOOL'));
+    expect(denyRow.indexOf('write_file')).toBe(header.indexOf('TOOL'));
+    expect(allowRow.indexOf('ALLOW') - 2).toBe(header.indexOf('DECISION'));
+    expect(allowRow.indexOf('yra:dev:0x7b')).toBe(header.indexOf('AGENT'));
+    expect(allowRow.indexOf('score 100')).toBe(header.indexOf('DETAIL'));
+    expect(denyRow.indexOf('missing proof')).toBe(header.indexOf('DETAIL'));
+  });
+
+  it('renders a tool named (unknown) differently from a tool named "(unknown)" with literal quotes', async () => {
+    const out = await observe(['--suggest-policy'], [
+      { decision: 'allow', toolName: '(unknown)', score: 100 },
+      { decision: 'allow', toolName: '"(unknown)"', score: 100 },
+      { decision: 'allow', toolName: '"(unknown)"', score: 100 },
+      { decision: 'deny', reason: 'missing proof' },
+    ]);
+    // Three distinct rows in the summary: plain label quoted once, the
+    // quoted name quoted again, and the unnamed row bare.
+    expect(out).toMatch(/^"\(unknown\)"\s+1\s+0\b/m);
+    expect(out).toMatch(/^"\\"\(unknown\)\\""\s+2\s+0\b/m);
+    expect(out).toMatch(/^\(unknown\)\s+0\s+1\b/m);
+    // Both are separate policy entries.
+    expect(out).toContain('  "(unknown)":');
+    expect(out).toContain('  "\\"(unknown)\\"":');
+  });
+
+  it('renders a missing deny reason differently from a literal reason "no reason recorded" in the live feed', async () => {
+    const out = await observe([], [
+      { decision: 'deny', toolName: 'tool_missing' },
+      { decision: 'deny', toolName: 'tool_literal', reason: 'no reason recorded' },
+      { decision: 'deny', toolName: 'tool_plain', reason: 'missing proof' },
+    ]);
+    const rows = out.split('\n').map(stripAnsi);
+    const detail = (tool: string) => rows.find((l) => l.includes(tool))!.split(/\s{2,}/).pop();
+
+    expect(detail('tool_missing')).toBe('no reason recorded');
+    expect(detail('tool_literal')).toBe('"no reason recorded"');
+    expect(detail('tool_plain')).toBe('missing proof');
   });
 
   it('writes a skeleton that denies everything when no tool was observed', async () => {
@@ -275,6 +401,13 @@ describe('bolyra observe --suggest-policy', () => {
     expect(help).toContain('Local testing only (mock verification):');
     expect(help).toContain('bolyra run --dev -- <server command> 2>&1 | bolyra observe --suggest-policy');
     expect(help).toContain('--file is not a reliable live tail');
+    expect(help).toContain(
+      'The inventory and policy skeleton are produced on stdin EOF or Ctrl+C. With\n' +
+      '--file, polling continues after EOF. Press Ctrl+C to finish, or redirect a\n' +
+      'saved file through stdin for a one-shot inventory.',
+    );
+    expect(help).not.toContain('After input ends');
+    expect(help).toContain('Empty, missing and non-string tool names are counted together as unnamed');
     expect(help).toContain('lines appended between polling attempts');
     expect(help).toContain('pipe stdin');
   });
