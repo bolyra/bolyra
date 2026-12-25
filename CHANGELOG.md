@@ -28,6 +28,16 @@ entries are headed per package, plus the unpublished hosted-verify Worker:
 Contract verifier addresses and circuit artifacts are versioned separately
 under `contracts/deployments/` and `circuits/build/`.
 
+## @bolyra/receipts 0.12.2 (2026-12-25)
+
+### Fixed
+
+- The package failed to load with `ERR_REQUIRE_ESM` where Node cannot `require()` an ES module: the AWS
+  Lambda Node.js 22 runtime, and any Node started with `--no-experimental-require-module`. The package
+  is CommonJS and depended on `@noble/secp256k1` 2.x, which is published as an ES module only. Signing
+  and verification now use `@noble/curves` (pinned to 1.9.7), which ships both formats. Signatures are
+  byte-identical to 0.12.1 and the public API is unchanged. `0.12.1` is affected.
+
 ## @bolyra/receipts 0.12.1, 0.11.1, 0.10.1, 0.8.1 (2026-11-22)
 
 ### Security
