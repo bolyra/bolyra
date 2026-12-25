@@ -65,7 +65,10 @@ export type BlockedCode =
 export interface BlockedToolResult {
   status: 'blocked';
   code: BlockedCode;
-  /** A fixed description of the refusal. Never contains text from a thrown exception. */
+  /**
+   * A fixed description chosen by refusal code. It never contains text from an exception, from the
+   * receipt, or from the underlying library's diagnostics; those go to `onDecision` as `cause`.
+   */
   detail: string;
   error: string;
 }
@@ -78,8 +81,9 @@ export interface ToolDecision {
   attemptId: string;
   operationId?: string;
   /**
-   * For the operator's own logs only: the message of an exception thrown by `binding`. It is not
-   * returned to the model.
+   * For the operator's own logs only: the underlying diagnostic (for example the message of an
+   * exception thrown by `binding` or by the claim store). It can contain values taken from the
+   * receipt. It is not returned to the model.
    */
   cause?: string;
 }
@@ -116,6 +120,34 @@ export interface ApprovedToolOptions<TParameters extends ToolInputParameters = u
   onDecision?: (decision: ToolDecision) => void | Promise<void>;
 }
 
+/** The longest operation id an approval can carry (a limit of the approval format). */
+export const OPERATION_ID_MAX_LENGTH = 256;
+
+/** What the model is told for each refusal code. Fixed text only. */
+const PUBLIC_DETAIL: Record<BlockedCode, string> = {
+  missing_context: 'the tool was called without the host context it needs',
+  missing_confirmation: 'the call has no positive confirmation',
+  missing_receipt: 'the confirmation carries no approval',
+  validity_not_allowed: 'the approval is of a kind this tool does not accept',
+  binding_failed: 'the expected binding for this call could not be derived',
+  malformed_input: 'the tool arguments are not a JSON object',
+  malformed_receipt: 'the approval is not well formed',
+  wrong_kind: 'the approval is not an approval receipt',
+  keyid_mismatch: 'the approval is not internally consistent',
+  signature_invalid: 'the approval signature is not valid',
+  untrusted_signer: 'the approval was not signed by the trusted approver',
+  decision_not_approved: 'the approval does not record an approved decision',
+  future_decision: 'the approval is dated in the future',
+  expired: 'the approval has expired',
+  context_mismatch: 'the approval is for a different requester, target, tool or operation',
+  arguments_out_of_domain: 'the tool arguments cannot be checked against an approval',
+  arguments_mismatch: 'the approval is for different arguments',
+  consume_required: 'the approval is single-use and no claim store is configured',
+  consume_rejected: 'the approval could not be claimed; it may already have been used',
+  observer_invalid: 'the execution observer is misconfigured',
+  invalid_clock: 'the clock is misconfigured',
+};
+
 /**
  * The default operation id: one per function call id in one session. Both sides must use the
  * same rule. Each part is percent-encoded, so the separating colon is unambiguous whatever the
@@ -124,12 +156,21 @@ export interface ApprovedToolOptions<TParameters extends ToolInputParameters = u
  * ADK keeps a function-call id that the model (or a caller) supplies. Two calls in one session
  * that carry the same id therefore share an operation id. If your host does not guarantee unique
  * call ids, return your own `operationId` from `binding`.
+ *
+ * Throws a RangeError if the encoded id is longer than `OPERATION_ID_MAX_LENGTH`. An id is never
+ * truncated: supply a shorter one of your own through `binding` instead.
  */
 export function operationIdFor(call: { sessionId: string; functionCallId: string }): string {
   if (!nonEmpty(call?.sessionId) || !nonEmpty(call?.functionCallId)) {
     throw new TypeError('operationIdFor needs a non-empty sessionId and functionCallId');
   }
-  return `${encodeURIComponent(call.sessionId)}:${encodeURIComponent(call.functionCallId)}`;
+  const id = `${encodeURIComponent(call.sessionId)}:${encodeURIComponent(call.functionCallId)}`;
+  if (id.length > OPERATION_ID_MAX_LENGTH) {
+    throw new RangeError(
+      `operationIdFor: the encoded operation id is ${id.length} characters; the maximum is ${OPERATION_ID_MAX_LENGTH}`,
+    );
+  }
+  return id;
 }
 
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
@@ -175,16 +216,17 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
   const guarded = async (input: unknown, toolContext?: Context): Promise<unknown> => {
     const attemptId = randomUUID();
     let operationId: string | undefined;
-    const blocked = (code: BlockedCode, detail: string, cause?: string): BlockedToolResult => {
+    // `cause` is the internal diagnostic. Only the fixed text for `code` goes back to the model.
+    const blocked = (code: BlockedCode, cause: string): BlockedToolResult => {
       report(onDecision, {
         tool: name,
         outcome: 'blocked',
         code,
         attemptId,
         ...(operationId !== undefined ? { operationId } : {}),
-        ...(cause !== undefined ? { cause } : {}),
+        cause,
       });
-      return { status: 'blocked', code, detail, error: `not dispatched: ${code}` };
+      return { status: 'blocked', code, detail: PUBLIC_DETAIL[code], error: `not dispatched: ${code}` };
     };
 
     if (!toolContext) return blocked('missing_context', 'no tool context was supplied');
@@ -240,8 +282,7 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
     try {
       expected = binding({ args: deepFreeze(argsCopy), call: Object.freeze({ ...call }) });
     } catch (error) {
-      // The exception text goes to the operator's hook only, never back to the model.
-      return blocked('binding_failed', 'the binding function threw', error instanceof Error ? error.message : String(error));
+      return blocked('binding_failed', `binding threw: ${error instanceof Error ? error.message : String(error)}`);
     }
     if (!isPlainObject(expected) || !nonEmpty(expected.requester) || !nonEmpty(expected.audience)) {
       return blocked('binding_failed', 'binding must return a non-empty requester and audience');
@@ -249,7 +290,15 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
     if (expected.operationId !== undefined && !nonEmpty(expected.operationId)) {
       return blocked('binding_failed', 'binding returned an empty operationId');
     }
-    operationId = expected.operationId ?? operationIdFor(call);
+    if (expected.operationId !== undefined) {
+      operationId = expected.operationId;
+    } else {
+      try {
+        operationId = operationIdFor(call);
+      } catch (error) {
+        return blocked('binding_failed', error instanceof Error ? error.message : String(error));
+      }
+    }
 
     let result;
     try {
@@ -269,7 +318,9 @@ export function approvedTool<TParameters extends ToolInputParameters = undefined
         },
       );
     } catch (error) {
-      // The approval verified and `execute` itself threw: surface the developer's own error.
+      // The approval verified and `execute` itself threw. That is the developer's own error and
+      // is rethrown unchanged, so ADK reports it as it would for any tool. Unlike a refusal, its
+      // text is NOT sanitized here: keep secrets out of the errors your tool body throws.
       if (error instanceof ApprovedExecutionError) throw error.cause;
       throw error;
     }

@@ -6,7 +6,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ConsumeFn, ReceiptSignerConfig } from '@bolyra/receipts';
 import { z } from 'zod';
-import { approveConfirmation, approvedTool, createInMemoryConsume, operationIdFor } from '../src/index.js';
+import {
+  approveConfirmation,
+  approvedTool,
+  createInMemoryConsume,
+  operationIdFor,
+  OPERATION_ID_MAX_LENGTH,
+} from '../src/index.js';
 import {
   APPROVER,
   EXPECTED_SIGNER,
@@ -39,8 +45,9 @@ function sign(world: World, pending: Pending, options: SignOptions = {}) {
     binding: {
       requester: REQUESTER,
       audience: String(pending.original.args.target),
-      operationId: operationFor(world, pending),
       ...options.binding,
+      // Evaluated only when the test did not choose an operation id of its own.
+      operationId: options.binding?.operationId ?? operationFor(world, pending),
     },
     signer: options.signer ?? APPROVER,
     approver: 'Synthetic Approver <approver@synthetic.example>',
@@ -230,8 +237,12 @@ describe('single use', () => {
     assert.equal(waiting, 2);
     const dispatches = [...first.world.dispatches, ...second.world.dispatches];
     assert.deepEqual(dispatches, [{ tool: 'delete_records', args: toArgs(BASE) }]);
-    assert.deepEqual([...blockedCodes(first.world), ...blockedCodes(second.world)], ['consume_rejected']);
-    assert.deepEqual([...first.world.errors, ...second.world.errors], []);
+    // Exactly one world won. The other must have decided AND returned a refusal to ADK.
+    const [winner, loser] = first.world.dispatches.length === 1 ? [first.world, second.world] : [second.world, first.world];
+    assert.deepEqual(winner.decisions.map((d) => d.outcome), ['dispatched']);
+    assert.deepEqual(winner.toolResponses.map((r) => r.response), [{ ok: true, tool: 'delete_records' }]);
+    assert.deepEqual(winner.errors, []);
+    assertBlocked(loser, 'consume_rejected');
   });
 
   it('a claim store that refuses blocks the call', async () => {
@@ -241,10 +252,21 @@ describe('single use', () => {
   });
 
   it('a claim store that throws never dispatches', async () => {
-    const failing: ConsumeFn = () => { throw new Error('store unavailable'); };
+    const failing: ConsumeFn = () => { throw new Error('SYNTHETIC_STORE_MESSAGE host=db-7'); };
     const { world, pending } = await paused(BASE, { consume: failing });
     await world.send([answerPart(sign(world, pending))]);
     assertBlocked(world, 'consume_rejected');
+    // The store's own error text stays with the operator and never reaches the model.
+    assert.doesNotMatch(JSON.stringify(world.toolResponses), /SYNTHETIC_STORE_MESSAGE|db-7/);
+    assert.match(String(world.decisions[0].cause), /SYNTHETIC_STORE_MESSAGE/);
+  });
+
+  it('refusal text is fixed per code and carries nothing from the receipt', async () => {
+    const { world, pending } = await paused();
+    await world.send([answerPart(sign(world, pending, { binding: { audience: 'SECRET-TENANT-9' } }))]);
+    assertBlocked(world, 'context_mismatch');
+    assert.equal(world.toolResponses[0].response.detail, 'the approval is for a different requester, target, tool or operation');
+    assert.doesNotMatch(JSON.stringify(world.toolResponses), /SECRET-TENANT-9/);
   });
 
   it('a claim store that returns a promise never dispatches', async () => {
@@ -328,7 +350,7 @@ describe('binding', () => {
     await world.send([answerPart(sign(world, pending))]);
     assertBlocked(world, 'binding_failed');
     assert.doesNotMatch(JSON.stringify(world.toolResponses), /secret-account-42/, 'exception text must not reach the model');
-    assert.equal(world.decisions[0].cause, 'no tenant for secret-account-42');
+    assert.equal(world.decisions[0].cause, 'binding threw: no tenant for secret-account-42');
   });
 
   for (const [label, value] of [
@@ -434,6 +456,31 @@ describe('construction', () => {
       operationIdFor({ sessionId: 'a', functionCallId: 'b:c' }),
     );
     assert.equal(operationIdFor({ sessionId: 'a:b', functionCallId: 'c d' }), 'a%3Ab:c%20d');
+  });
+
+  it('operationIdFor refuses an id longer than the approval format allows, and never truncates', () => {
+    assert.equal(OPERATION_ID_MAX_LENGTH, 256);
+    const atLimit = operationIdFor({ sessionId: 's', functionCallId: 'f'.repeat(254) });
+    assert.equal(atLimit.length, 256);
+    assert.throws(() => operationIdFor({ sessionId: 's', functionCallId: 'f'.repeat(255) }), RangeError);
+    // Encoding counts: 85 colons become 255 characters, plus "s:" makes 257.
+    assert.throws(() => operationIdFor({ sessionId: 's', functionCallId: ':'.repeat(85) }), /257 characters; the maximum is 256/);
+  });
+
+  it('an operation id at the limit signs and dispatches; one over is refused at the tool', async () => {
+    const longest = 'f'.repeat(254 - 36 - 1); // leaves room for a 36-character session id and the colon
+    const ok = await pauseOn(BASE, longest, { sessionId: 's'.repeat(36) });
+    ok.world.clockMs = NOW;
+    assert.equal(operationFor(ok.world, ok.pending).length, 254);
+    await ok.world.send([answerPart(sign(ok.world, ok.pending))]);
+    assert.equal(ok.world.dispatches.length, 1);
+    assert.deepEqual(ok.world.errors, []);
+
+    const over = await pauseOn(BASE, 'f'.repeat(300));
+    over.world.clockMs = NOW;
+    assert.throws(() => operationFor(over.world, over.pending), RangeError);
+    await over.world.send([answerPart(sign(over.world, over.pending, { binding: { operationId: 'chosen-by-approver' } }))]);
+    assertBlocked(over.world, 'binding_failed');
     assert.throws(() => operationIdFor({ sessionId: '', functionCallId: 'f' }), /non-empty/);
     assert.throws(() => operationIdFor({ sessionId: 's', functionCallId: undefined as never }), /non-empty/);
   });

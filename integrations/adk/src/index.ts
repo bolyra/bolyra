@@ -7,7 +7,7 @@
  *   with a signed approval.
  * - `createInMemoryConsume` is a development-only single-use claim store.
  */
-export { approvedTool, operationIdFor } from './tool.js';
+export { approvedTool, operationIdFor, OPERATION_ID_MAX_LENGTH } from './tool.js';
 export type {
   ApprovedToolOptions,
   BindingFn,

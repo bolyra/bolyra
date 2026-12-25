@@ -95,8 +95,12 @@ snapshot: it is the value that was compared with the approval.
 
 When a call is not dispatched, `execute` is never entered and the tool returns
 `{ status: 'blocked', code, detail, error }`. The `error` field makes ADK report it to the model as a
-failed tool call. `detail` is a fixed description; text from an exception thrown by your `binding`
-function is passed only to `onDecision`, never to the model. Codes include `missing_receipt`, `malformed_receipt`, `untrusted_signer`,
+failed tool call. `detail` is fixed text chosen by refusal code. The underlying diagnostic, which can
+include exception messages from your `binding` function or claim store and values from the receipt,
+is passed only to `onDecision` as `cause` and never to the model.
+
+That applies to refusals. If your own `execute` function throws, the error is rethrown unchanged and
+ADK reports it to the model as it does for any tool, so keep secrets out of the errors it throws. Codes include `missing_receipt`, `malformed_receipt`, `untrusted_signer`,
 `arguments_mismatch`, `context_mismatch`, `consume_rejected`, `expired`, `validity_not_allowed` and
 `binding_failed`.
 
@@ -142,6 +146,10 @@ The three `binding` values must equal what the tool's own `binding` function der
 ADK keeps a call id that the model or a caller supplies, so two calls in one session can carry the
 same id and would then share an operation id. If your host does not guarantee unique call ids, return
 your own `operationId` from the tool's `binding` function and sign the same value.
+
+An operation id can be at most 256 characters. `operationIdFor` percent-encodes both parts and throws
+if the result is longer; it never truncates. With unusually long session or call ids, supply a shorter
+operation id of your own.
 
 ## Single use
 
