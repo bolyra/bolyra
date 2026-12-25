@@ -251,9 +251,20 @@ Local testing only (`bolyra run` is mock verification):
 bolyra run --dev -- <server command> 2>&1 | bolyra observe --suggest-policy --output run-policy.yaml
 ```
 
-`--suggest-policy` prints a tool inventory when input ends (or on Ctrl+C): each
-observed tool with its allow and deny counts and the recorded deny reasons,
-followed by a policy skeleton. `--output <path>` writes the skeleton to a file.
+`--suggest-policy` prints a tool inventory: each observed tool with its allow
+and deny counts and the recorded deny reasons, followed by a policy skeleton.
+`--output <path>` writes the skeleton to a file.
+
+The inventory and policy skeleton are produced on stdin EOF or Ctrl+C. With
+`--file`, polling continues after EOF. Press Ctrl+C to finish, or redirect a
+saved file through stdin for a one-shot inventory.
+
+Empty, missing and non-string tool names are counted together as unnamed
+requests. They are shown as `(unknown)` and are never policy entries. A tool
+literally named `(unknown)` is shown in quotes and is listed as a tool. At most
+20 distinct deny reasons are recorded per tool; further ones are counted
+together as `other reasons not listed`, and denials with no reason as
+`no reason recorded`.
 
 The inventory is a record of traffic, not a recommendation. No permission is
 inferred from it: a tool that was allowed or denied shows what callers tried,
