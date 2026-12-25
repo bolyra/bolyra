@@ -768,8 +768,8 @@ revocation whose audit row is still owed (`pending_history = 1`): it answers
 such a revoke `204` with no header. That metadata is left untouched. Before
 rolling back, list the credential ids that logged `revoke_history_failed` (or
 `revoke_history_conflict`). After restoring this build or a newer one, run
-`repair-history` for each (step 3). Once this build is deployed, its version id
-becomes the new floor (recorded at the OPS step, in the table below).
+`repair-history` for each (step 3). Deploying this build did not move the
+floor: it remains `4a4e83fc`, the row marked in the table below.
 
 | Environment | Version id | Deployed (UTC) | Commit | Example run |
 |---|---|---|---|---|

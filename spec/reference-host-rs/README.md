@@ -25,11 +25,13 @@ external verifier — a concrete shape to adapt.
 - a supported SDK — no stability promises, no semver discipline, the internal
   API may change or disappear at any time;
 - published on crates.io (`publish = false`), and there is no plan to publish;
-- wired into CI — the repo's CI is deliberately kept Rust-free for now; run the
-  checks below locally when you touch this crate;
 - a verifier — it performs **no** cryptography, proof checking, or policy
   evaluation. The verifier owns all of that; the host's job is to *distrust*
   the verifier process boundary.
+
+CI builds this crate, runs its unit tests and runs the host-behavior
+conformance vectors against it (`.github/workflows/ci.yml`). That is a
+regression check on the example, not a support commitment.
 
 ## Layout
 

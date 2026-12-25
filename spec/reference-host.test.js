@@ -85,10 +85,14 @@ test('host nonce mode: invalid UTF-8 reserves nothing and records no action', ()
   const store = path.join(dir, 'nonces');
   const log = path.join(dir, 'action-log');
   const env = { HUT_NONCE_MODE: 'host', HUT_NONCE_STORE: store, HUT_ACTION_LOG: log };
-  assert.deepStrictEqual(hostDecision(allowWithNonceTail([0xff]), env), {
-    decision: 'deny',
-    failure_class: 'unparseable_stdout',
-  });
-  assert.strictEqual(fs.existsSync(store), false);
-  assert.strictEqual(fs.existsSync(log), false);
+  try {
+    assert.deepStrictEqual(hostDecision(allowWithNonceTail([0xff]), env), {
+      decision: 'deny',
+      failure_class: 'unparseable_stdout',
+    });
+    assert.strictEqual(fs.existsSync(store), false);
+    assert.strictEqual(fs.existsSync(log), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
