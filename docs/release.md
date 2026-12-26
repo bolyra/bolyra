@@ -35,8 +35,10 @@ in two places: `release.yml` runs it directly after checkout for the package
 a release tag names, and a held package runs it from its own `prepublishOnly`
 script, which stops an ordinary `npm publish` from the package directory.
 
-- Currently held: `integrations/receipts` (`@bolyra/receipts`). The file
-  states why.
+- Currently held: `integrations/receipts` (`@bolyra/receipts`) and
+  `integrations/adk` (`@bolyra/adk`, never published; awaiting a publish
+  decision). Each file states why. The tested list is `HELD` in
+  `scripts/check-release-hold.test.js`.
 - To lift a hold, open a release PR that deletes the marker and removes the
   directory from `HELD` in `scripts/check-release-hold.test.js`. There is no
   override flag.

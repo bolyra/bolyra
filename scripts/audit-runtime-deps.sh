@@ -29,7 +29,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 export BOLYRA_REPO_ROOT="$ROOT"
 
-# 14 entries: 13 published packages and the operated hosted-verify. The
+# 15 entries: 14 release packages and the operated hosted-verify. The
 # dependency-free @bolyra/evc-conformance has nothing to audit.
 DEFAULT_DIRS=(
   sdk
@@ -45,6 +45,7 @@ DEFAULT_DIRS=(
   integrations/shield
   integrations/mpp-payments
   integrations/approvals
+  integrations/adk
   integrations/hosted-verify
 )
 
@@ -80,6 +81,7 @@ audit_one() (
       "@bolyra/shield": "integrations/shield",
       "@bolyra/mpp": "integrations/mpp-payments",
       "@bolyra/approvals": "integrations/approvals",
+      "@bolyra/adk": "integrations/adk",
     };
     const root = process.env.BOLYRA_REPO_ROOT;
     const p = JSON.parse(fs.readFileSync("package.json"));
@@ -87,6 +89,20 @@ audit_one() (
       if (local[name]) {
         p.dependencies[name] =
           "file:" + path.relative(process.cwd(), path.join(root, local[name]));
+      }
+    }
+    // A peer dependency that is ALSO listed under devDependencies (so the
+    // package can be built and tested) is classified as dev by npm, and
+    // --omit=dev would then leave it out of the audit. For the packages
+    // listed here the dev duplicate is dropped from this temporary manifest,
+    // so the peer a consumer installs at run time is audited. It is opt-in
+    // per package: every other package keeps the previous behaviour, and its
+    // peers are NOT covered by this audit.
+    const auditPeers = new Set(["integrations/adk"]);
+    const rel = path.relative(root, process.cwd()).split(path.sep).join("/");
+    if (auditPeers.has(rel)) {
+      for (const name of Object.keys(p.peerDependencies || {})) {
+        if (p.devDependencies && name in p.devDependencies) delete p.devDependencies[name];
       }
     }
     fs.writeFileSync("package.json", JSON.stringify(p, null, 2));

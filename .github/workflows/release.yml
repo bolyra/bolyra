@@ -34,6 +34,7 @@ on:
       - '@bolyra/delegation@*'
       - '@bolyra/evc-conformance@*'
       - '@bolyra/approvals@*'
+      - '@bolyra/adk@*'
       - 'bolyra-python@*'
       - 'bolyra-langchain@*'
       - 'bolyra-agents@*'
@@ -81,6 +82,7 @@ jobs:
             delegation)         DIR=delegation ;;
             evc-conformance)    DIR=integrations/evc-conformance ;;
             approvals)          DIR=integrations/approvals ;;
+            adk)                DIR=integrations/adk ;;
             *)                  echo "ERROR: unknown package '$PKG'" >&2; exit 1 ;;
           esac
 
@@ -163,7 +165,12 @@ jobs:
         env:
           BOLYRA_CIRCUITS_DIR: ${{ runner.temp }}/circuits-build
         run: |
-          if node -e "process.exit(require('./package.json').scripts?.test ? 0 : 1)"; then
+          if [ "${{ steps.tag.outputs.pkg }}" = "adk" ]; then
+            # @bolyra/adk runs on node --test, not jest: the jest-only flag
+            # below would be passed to node and rejected. Its whole suite is
+            # offline, so nothing needs skipping.
+            npm test
+          elif node -e "process.exit(require('./package.json').scripts?.test ? 0 : 1)"; then
             # Skip e2e, receipt-integration, proxy, and integration tests that need
             # a live upstream or monorepo context
             npm test -- --testPathIgnorePatterns='/test/(dev-mode-e2e|receipt-integration|proxy|integration)\.test\.'
@@ -179,6 +186,17 @@ jobs:
         if: steps.tag.outputs.pkg == 'mpp'
         working-directory: ${{ steps.tag.outputs.dir }}
         run: npm run test:integration
+
+      # @bolyra/adk is consumed as an ES module next to a peer dependency the
+      # user installs. The tarball is not publishable until the offline
+      # quickstart runs from the checkout AND from the packed tarball installed
+      # into an empty project (scripts/pack-check.sh).
+      - name: Quickstart and pack check (adk only)
+        if: steps.tag.outputs.pkg == 'adk'
+        working-directory: ${{ steps.tag.outputs.dir }}
+        run: |
+          npm run quickstart
+          npm run pack-check
 
       - name: Publish with provenance
         working-directory: ${{ steps.tag.outputs.dir }}

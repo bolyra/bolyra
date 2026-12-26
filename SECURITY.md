@@ -12,6 +12,7 @@ Bolyra packages:
 - `@bolyra/mcp` (MCP middleware, including `integrations/mcp/` source tree)
 - `@bolyra/receipts` (signed receipts, including `integrations/receipts/` source tree)
 - `@bolyra/approvals` (approval boundary checks, including `integrations/approvals/` source tree)
+- `@bolyra/adk` (signed approvals for ADK TypeScript `FunctionTool`, including `integrations/adk/` source tree)
 - The Bolyra circuits (`circuits/` source tree, including the trusted setup
   artifacts checked into `circuits/build/`)
 - The Bolyra smart contracts (`contracts/` source tree)
@@ -187,13 +188,16 @@ auditors can independently confirm our reasoning.
 ### CI gate
 
 A `dependency-audit` job in `.github/workflows/ci.yml` runs
-`npm audit --omit=dev --audit-level=high` against 14 entries (13
-published packages — `sdk`, `integrations/receipts`, `delegation`,
+`npm audit --omit=dev --audit-level=high` against 15 entries (14
+release packages — `sdk`, `integrations/receipts`, `delegation`,
 `circuits-package`, `integrations/mcp`, `integrations/openclaw`,
 `integrations/payment-protocols`, `integrations/cli`,
 `integrations/gateway`, `integrations/ai`, `integrations/shield`,
-`integrations/mpp-payments` and `integrations/approvals`, which has no
-runtime dependencies — plus the
+`integrations/mpp-payments`, `integrations/approvals`, which has no
+runtime dependencies, and `integrations/adk`; only `integrations/adk`
+explicitly includes peers also declared as dev dependencies (its pinned
+`@google/adk`), and other packages retain npm's default classification —
+plus the
 operated `integrations/hosted-verify`; the dependency-free
 `integrations/evc-conformance` has nothing to audit and is outside the loop)
 on every push and pull request to `main`. Local `@bolyra/*` dependencies are

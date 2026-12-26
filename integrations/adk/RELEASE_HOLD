@@ -1,0 +1,4 @@
+This package has not been published. Publication needs an explicit
+maintainer decision.
+Do not publish @bolyra/adk from this checkout while RELEASE_HOLD exists.
+Remove this file only in a reviewed release PR.

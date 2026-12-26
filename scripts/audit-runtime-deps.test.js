@@ -140,6 +140,23 @@ test('an unknown directory is a usage error and nothing is audited', (t) => {
   assert.deepEqual(r.calls, []);
 });
 
+test('a peer that is also a devDependency is audited for opted-in packages only', (t) => {
+  const manifest = () => ({
+    name: 'x',
+    peerDependencies: { 'some-peer': '1.0.0' },
+    devDependencies: { 'some-peer': '1.0.0', 'dev-only': '1.0.0' },
+  });
+  const root = fixture(t, { 'integrations/adk': manifest(), 'integrations/other': manifest() });
+  const r = run(root, ['integrations/adk', 'integrations/other']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const read = (dir) => JSON.parse(fs.readFileSync(path.join(root, dir, 'package.json'), 'utf8'));
+  // Opted in: the dev duplicate is gone, so npm treats the peer as a runtime dependency.
+  assert.deepEqual(read('integrations/adk').devDependencies, { 'dev-only': '1.0.0' });
+  assert.deepEqual(read('integrations/adk').peerDependencies, { 'some-peer': '1.0.0' });
+  // Not opted in: unchanged.
+  assert.deepEqual(read('integrations/other').devDependencies, { 'some-peer': '1.0.0', 'dev-only': '1.0.0' });
+});
+
 const EXPECTED_DIRS = [
   'sdk',
   'integrations/receipts',
@@ -154,10 +171,11 @@ const EXPECTED_DIRS = [
   'integrations/shield',
   'integrations/mpp-payments',
   'integrations/approvals',
+  'integrations/adk',
   'integrations/hosted-verify',
 ];
 
-test('the default list is exactly the fourteen audited entries, and each exists', () => {
+test('the default list is exactly the fifteen audited entries, and each exists', () => {
   const text = fs.readFileSync(SCRIPT, 'utf8');
   const block = text.slice(text.indexOf('DEFAULT_DIRS=('), text.indexOf(')\n', text.indexOf('DEFAULT_DIRS=(')));
   const dirs = block.split('\n').slice(1).map((l) => l.trim()).filter(Boolean);
@@ -167,13 +185,13 @@ test('the default list is exactly the fourteen audited entries, and each exists'
   }
 });
 
-test('with no arguments, all fourteen entries are audited in order', (t) => {
+test('with no arguments, all fifteen entries are audited in order', (t) => {
   const root = fixture(t, Object.fromEntries(EXPECTED_DIRS.map((d) => [d, { name: d }])));
   const r = run(root, []);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const audited = r.calls.filter((c) => / audit /.test(c)).map((c) => c.split(' ')[0]);
   assert.deepEqual(audited, EXPECTED_DIRS.map((d) => path.basename(d)));
-  assert.match(r.stdout, /14 passed, 0 failed, 14 audited/);
+  assert.match(r.stdout, /15 passed, 0 failed, 15 audited/);
 });
 
 test('every package failing: all are still audited and the run fails', (t) => {
