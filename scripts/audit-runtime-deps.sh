@@ -91,6 +91,20 @@ audit_one() (
           "file:" + path.relative(process.cwd(), path.join(root, local[name]));
       }
     }
+    // A peer dependency that is ALSO listed under devDependencies (so the
+    // package can be built and tested) is classified as dev by npm, and
+    // --omit=dev would then leave it out of the audit. For the packages
+    // listed here the dev duplicate is dropped from this temporary manifest,
+    // so the peer a consumer installs at run time is audited. It is opt-in
+    // per package: every other package keeps the previous behaviour, and its
+    // peers are NOT covered by this audit.
+    const auditPeers = new Set(["integrations/adk"]);
+    const rel = path.relative(root, process.cwd()).split(path.sep).join("/");
+    if (auditPeers.has(rel)) {
+      for (const name of Object.keys(p.peerDependencies || {})) {
+        if (p.devDependencies && name in p.devDependencies) delete p.devDependencies[name];
+      }
+    }
     fs.writeFileSync("package.json", JSON.stringify(p, null, 2));
   ' || exit 1
   rm -f package-lock.json || exit 1

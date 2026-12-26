@@ -140,6 +140,23 @@ test('an unknown directory is a usage error and nothing is audited', (t) => {
   assert.deepEqual(r.calls, []);
 });
 
+test('a peer that is also a devDependency is audited for opted-in packages only', (t) => {
+  const manifest = () => ({
+    name: 'x',
+    peerDependencies: { 'some-peer': '1.0.0' },
+    devDependencies: { 'some-peer': '1.0.0', 'dev-only': '1.0.0' },
+  });
+  const root = fixture(t, { 'integrations/adk': manifest(), 'integrations/other': manifest() });
+  const r = run(root, ['integrations/adk', 'integrations/other']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const read = (dir) => JSON.parse(fs.readFileSync(path.join(root, dir, 'package.json'), 'utf8'));
+  // Opted in: the dev duplicate is gone, so npm treats the peer as a runtime dependency.
+  assert.deepEqual(read('integrations/adk').devDependencies, { 'dev-only': '1.0.0' });
+  assert.deepEqual(read('integrations/adk').peerDependencies, { 'some-peer': '1.0.0' });
+  // Not opted in: unchanged.
+  assert.deepEqual(read('integrations/other').devDependencies, { 'some-peer': '1.0.0', 'dev-only': '1.0.0' });
+});
+
 const EXPECTED_DIRS = [
   'sdk',
   'integrations/receipts',
