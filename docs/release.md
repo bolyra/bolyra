@@ -35,10 +35,12 @@ in two places: `release.yml` runs it directly after checkout for the package
 a release tag names, and a held package runs it from its own `prepublishOnly`
 script, which stops an ordinary `npm publish` from the package directory.
 
-- Currently held: `integrations/receipts` (`@bolyra/receipts`) and
-  `integrations/adk` (`@bolyra/adk`, never published; awaiting a publish
-  decision). Each file states why. The tested list is `HELD` in
-  `scripts/check-release-hold.test.js`.
+- Currently held: `integrations/receipts` (`@bolyra/receipts`). The file
+  states why. The tested list is `HELD` in
+  `scripts/check-release-hold.test.js`. The hold on `integrations/adk`
+  (`@bolyra/adk`) was lifted on 2026-12-25 after an explicit publish
+  decision; its 0.1.0 is a manual first publish (see Pre-OIDC history for
+  why a new package name cannot go through the workflow).
 - To lift a hold, open a release PR that deletes the marker and removes the
   directory from `HELD` in `scripts/check-release-hold.test.js`. There is no
   override flag.

@@ -37,9 +37,6 @@ derives by itself from host context.
 
 ## Install
 
-Not yet published to npm. Until it is, use it from a checkout of this repository (see Quickstart) or
-install a tarball built with `npm pack` in `integrations/adk`. Once published:
-
 ```sh
 npm install @bolyra/adk @google/adk@2.7.0
 ```
