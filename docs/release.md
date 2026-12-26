@@ -39,8 +39,11 @@ script, which stops an ordinary `npm publish` from the package directory.
   states why. The tested list is `HELD` in
   `scripts/check-release-hold.test.js`. The hold on `integrations/adk`
   (`@bolyra/adk`) was lifted on 2026-12-25 after an explicit publish
-  decision; its 0.1.0 is a manual first publish (see Pre-OIDC history for
-  why a new package name cannot go through the workflow).
+  decision; its 0.1.0 was published manually on 2026-12-26 (see Pre-OIDC
+  history for why a new package name cannot go through the workflow). It
+  has no Trusted Publisher entry yet: add one shortly before its next
+  release, because a new entry expires unless a publish uses it within
+  about two days.
 - To lift a hold, open a release PR that deletes the marker and removes the
   directory from `HELD` in `scripts/check-release-hold.test.js`. There is no
   override flag.
@@ -199,9 +202,9 @@ a maintainer laptop using personal access tokens. Four tokens leaked
 through chat transcripts during that period; all have been revoked. From
 @bolyra/sdk@0.3.2 (and the next patch of every other package) onward,
 every release ships with a provenance attestation and no long-lived
-credential ever touches disk. Two exceptions, both the first version of a
-new package name: `@bolyra/ai` 0.1.0 (2026-06-20) and `@bolyra/approvals`
-0.1.0 (2026-12-05) were published manually from a maintainer machine and
-have no provenance attestation, because npm can attach a Trusted Publisher
+credential ever touches disk. Three exceptions, each the first version of a
+new package name: `@bolyra/ai` 0.1.0 (2026-06-20), `@bolyra/approvals`
+0.1.0 (2026-12-05) and `@bolyra/adk` 0.1.0 (2026-12-26) were published
+manually from a maintainer machine and have no provenance attestation, because npm can attach a Trusted Publisher
 only to a package that already exists. `@bolyra/ai` 0.1.1 is that package's
 first release through the workflow.
