@@ -307,6 +307,8 @@ guard_version "@bolyra/mpp"     "@bolyra/mpp@"
 # because nothing guarded it.
 guard_version "@bolyra/receipts" "@bolyra/receipts@"
 guard_version "@bolyra/payment-protocols" "@bolyra/payment-protocols@"
+# @bolyra/adk is advertised with a pinned version in the Frameworks row.
+guard_version "@bolyra/adk" "@bolyra/adk@"
 
 # The "N vectors, set X" figure on the Standards card must equal the vector
 # file in this checkout (also found stale 2026-11-17: 125 / 0.10.0 vs 126 / 0.11.0).

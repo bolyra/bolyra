@@ -119,6 +119,8 @@ preflight_version "@bolyra/mpp"     "@bolyra/mpp@"
 # advertised @bolyra/receipts@0.12.0 after 0.12.1, and only verify.sh noticed).
 preflight_version "@bolyra/receipts" "@bolyra/receipts@"
 preflight_version "@bolyra/payment-protocols" "@bolyra/payment-protocols@"
+# @bolyra/adk is advertised with a pinned version in the Frameworks row.
+preflight_version "@bolyra/adk" "@bolyra/adk@"
 
 # Same exact-pin rule as @bolyra/evc-conformance below: preflight_version only
 # proves the page CONTAINS the latest, so a page carrying both an old and a new
