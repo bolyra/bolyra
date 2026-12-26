@@ -194,9 +194,10 @@ release packages — `sdk`, `integrations/receipts`, `delegation`,
 `integrations/payment-protocols`, `integrations/cli`,
 `integrations/gateway`, `integrations/ai`, `integrations/shield`,
 `integrations/mpp-payments`, `integrations/approvals`, which has no
-runtime dependencies, and `integrations/adk`, the one package whose
-pinned peer dependency (`@google/adk`) is included in the audited tree;
-other packages' peer dependencies are not audited — plus the
+runtime dependencies, and `integrations/adk`; only `integrations/adk`
+explicitly includes peers also declared as dev dependencies (its pinned
+`@google/adk`), and other packages retain npm's default classification —
+plus the
 operated `integrations/hosted-verify`; the dependency-free
 `integrations/evc-conformance` has nothing to audit and is outside the loop)
 on every push and pull request to `main`. Local `@bolyra/*` dependencies are
