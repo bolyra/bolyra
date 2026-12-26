@@ -558,3 +558,83 @@ test('suite.runner_args must be present for a verifier claim', () => {
   delete c.suite.runner_args;
   assert.match(validateClaim(c).join('; '), /runner_args/);
 });
+
+// ---------------------------------------------------------------------------
+// Source availability. A claim is a dated measurement at a pin. When the
+// implementer's repository stops being public the measurement stays true but
+// can no longer be replayed, and the registry has to say so: such a claim is
+// never counted as reproduced, and a full replay that had to skip one is red.
+// ---------------------------------------------------------------------------
+const { partitionForReplay, replaySummary, KINDS: ALL_KINDS } = require('./replay.js');
+
+test('source_unavailable_observed_on: a real YYYY-MM-DD date validates, on every kind', () => {
+  assert.deepEqual(validateClaim({ ...clone(VERIFIER_CLAIM), source_unavailable_observed_on: '2026-12-25' }), []);
+});
+
+test('source_unavailable_observed_on: anything that is not a real calendar date is rejected', () => {
+  for (const bad of ['2026-13-45', '2026-02-30', 'yesterday', '', 20261225, null, true, '2026-12-25T00:00:00Z']) {
+    const errs = validateClaim({ ...clone(VERIFIER_CLAIM), source_unavailable_observed_on: bad });
+    assert.ok(errs.some((e) => /source_unavailable_observed_on must be a YYYY-MM-DD date/.test(e)), `${JSON.stringify(bad)} -> ${JSON.stringify(errs)}`);
+  }
+});
+
+test('partitionForReplay: a full run skips unavailable sources; an explicit --claim still attempts one', () => {
+  const live = { id: 'live' };
+  const gone = { id: 'gone', source_unavailable_observed_on: '2026-12-25' };
+  assert.deepEqual(partitionForReplay([live, gone], false), { attempt: [live], unavailable: [gone] });
+  assert.deepEqual(partitionForReplay([gone], true), { attempt: [gone], unavailable: [] });
+});
+
+test('replaySummary: unavailable claims are never counted as reproduced and make the run red', () => {
+  assert.deepEqual(replaySummary(1, 1, 4), { line: '1/5 claims reproduced, 4 unavailable', exitCode: 1 });
+  assert.deepEqual(replaySummary(1, 1, 0), { line: '1/1 claims reproduced', exitCode: 0 });
+  assert.deepEqual(replaySummary(0, 1, 0), { line: '0/1 claims reproduced', exitCode: 1 });
+});
+
+test('--list --unavailable prints only the rows whose source is recorded as unavailable', () => {
+  const ext = (id, extra = {}) => ({ id, kind: 'external-suite', implementer: { repo: 'r', commit: 'a'.repeat(40) }, ...extra });
+  const env = withRegistry([ext('live'), ext('gone', { source_unavailable_observed_on: '2026-12-25' })]);
+  const r = runList(['--unavailable'], env);
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.strictEqual(r.stdout, 'gone\texternal-suite\t\n');
+});
+
+test('--list --unavailable prints nothing at all when every source is available', () => {
+  const env = withRegistry([{ id: 'live', kind: 'external-suite', implementer: { repo: 'r', commit: 'a'.repeat(40) } }]);
+  const r = runList(['--unavailable'], env);
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.strictEqual(r.stdout, '');
+});
+
+test('the published registry records the withdrawn verifier kit as unavailable, and only it', () => {
+  const claims = require('./claims.json').claims;
+  const gone = claims.filter((c) => c.source_unavailable_observed_on !== undefined);
+  assert.strictEqual(gone.length, 4);
+  for (const c of gone) {
+    assert.match(c.id, /^x402-authority-verifier-kit@/);
+    assert.strictEqual(c.source_unavailable_observed_on, '2026-12-25');
+  }
+  assert.ok(claims.some((c) => c.source_unavailable_observed_on === undefined));
+});
+
+test('the offline --check still validates every record, unavailable ones included', () => {
+  const r = spawnSync(process.execPath, [path.join(__dirname, 'replay.js'), '--check'], { encoding: 'utf8', timeout: 60000, env: cleanEnv() });
+  assert.strictEqual(r.status, 0, r.stderr);
+  for (const c of require('./claims.json').claims) assert.ok(r.stdout.includes(`${c.id}: registry`), c.id);
+  assert.match(r.stdout, /source recorded unavailable on 2026-12-25/);
+});
+
+// The dispatch workflow replays claim by claim, so the rules above have to
+// hold there too, not only in a local `node interop/replay.js`.
+const WORKFLOW = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'interop-replay.yml'), 'utf8');
+
+test('the dispatch workflow has an isolation branch for every claim kind', () => {
+  const branches = [...WORKFLOW.matchAll(/^\s+([a-z|-]+)\)\s*$/gm)].flatMap((m) => m[1].split('|'));
+  for (const kind of ALL_KINDS) assert.ok(branches.includes(kind), `no case branch for ${kind}`);
+});
+
+test('the dispatch workflow skips unavailable sources on a full run and fails the run for them', () => {
+  assert.match(WORKFLOW, /replay\.js --list --unavailable/);
+  assert.match(WORKFLOW, /claims reproduced, \$unavailable unavailable/);
+  assert.match(WORKFLOW, /\[ "\$failed" -eq 0 \] && \[ "\$unavailable" -eq 0 \]/);
+});

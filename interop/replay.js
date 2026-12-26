@@ -22,6 +22,7 @@
  *   node interop/replay.js               # replay every claim
  *   node interop/replay.js --claim <id>  # replay one claim
  *   node interop/replay.js --check      # offline: validate registry + pins
+ *   node interop/replay.js --list --unavailable   # claims whose source is no longer public
  *   node interop/replay.js --keep       # keep workdirs for inspection
  *   node interop/replay.js --list       # offline: id<TAB>kind<TAB>adapter per claim (before validation)
  */
@@ -106,10 +107,40 @@ function installError(install) {
   return null;
 }
 
+// A real calendar date in YYYY-MM-DD (2026-02-30 is not one).
+function isIsoDate(v) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+// A claim is a dated measurement at a pin. When the implementer's repository
+// stops being public the measurement stays on record but cannot be replayed.
+// `source_unavailable_observed_on` records the day a maintainer observed that.
+function isUnavailable(c) { return c.source_unavailable_observed_on !== undefined; }
+
+// A full run does not try to clone a source recorded as unavailable. Naming
+// the claim with --claim still attempts it, so a source that comes back can be
+// re-proven before the field is removed.
+function partitionForReplay(claims, explicit) {
+  if (explicit) return { attempt: [...claims], unavailable: [] };
+  return { attempt: claims.filter((c) => !isUnavailable(c)), unavailable: claims.filter(isUnavailable) };
+}
+
+// Unavailable is never reproduced: it stays out of the numerator, stays in the
+// denominator, and makes the run red.
+function replaySummary(ok, attempted, unavailable) {
+  const line = `${ok}/${attempted + unavailable} claims reproduced` + (unavailable ? `, ${unavailable} unavailable` : '');
+  return { line, exitCode: ok === attempted && unavailable === 0 ? 0 : 1 };
+}
+
 function validateClaim(c) {
   const errors = [];
   const kind = kindOf(c);
   if (!KINDS.has(kind)) errors.push(`unknown kind ${JSON.stringify(c.kind)}`);
+  if (isUnavailable(c) && !isIsoDate(c.source_unavailable_observed_on)) {
+    errors.push('source_unavailable_observed_on must be a YYYY-MM-DD date');
+  }
   if (c.implementer && !/^[0-9a-f]{40}$/.test(c.implementer.commit || '')) {
     errors.push('implementer.commit must be a full 40-hex sha');
   }
@@ -584,9 +615,12 @@ function main() {
   // registry validation (a submission's adapter may not be on disk yet). The
   // dispatch workflow consumes this as TSV, so refuse anything that could be
   // misparsed: control characters in ids, duplicate ids, unknown kinds.
+  // --list --unavailable narrows the same output to claims whose source is
+  // recorded as unavailable, and prints nothing at all when there are none.
   if (flag('--list')) {
     const seen = new Set();
     const out = [];
+    const onlyUnavailable = flag('--unavailable');
     for (const c of claims) {
       const id = c.id;
       if (typeof id !== 'string' || !id) return fail('--list: missing id');
@@ -610,9 +644,10 @@ function main() {
       const adapter = c.adapter === undefined ? '' : c.adapter;
       if (/[\x00-\x1f\x7f]/.test(adapter)) return fail(`--list: adapter contains a control character (claim ${id})`);
       if (adapter.startsWith('-')) return fail(`--list: adapter must not start with '-': ${JSON.stringify(adapter)} (claim ${id})`);
+      if (onlyUnavailable && !isUnavailable(c)) continue;
       out.push(`${id}\t${kind}\t${adapter}`);
     }
-    process.stdout.write(out.join('\n') + '\n');
+    if (out.length) process.stdout.write(out.join('\n') + '\n');
     return;
   }
 
@@ -628,19 +663,24 @@ function main() {
 
   if (flag('--check')) {
     for (const c of claims) {
+      const gone = isUnavailable(c) ? ` (source recorded unavailable on ${c.source_unavailable_observed_on}; not replayable)` : '';
       if ((c.kind || 'bolyra-suite') === 'external-suite') {
-        console.log(`${c.id}: registry OK (external-suite; pins verified at replay time)`);
+        console.log(`${c.id}: registry OK (external-suite; pins verified at replay time)${gone}`);
         continue;
       }
       const pinErr = checkSuitePin(c);
       if (pinErr) fail(`${c.id}: ${pinErr}`);
-      else console.log(`${c.id}: registry + suite pin OK`);
+      else console.log(`${c.id}: registry + suite pin OK${gone}`);
     }
     return;
   }
 
+  const { attempt, unavailable } = partitionForReplay(claims, Boolean(only));
+  for (const c of unavailable) {
+    console.log(`${c.id}: UNAVAILABLE (source recorded as no longer public on ${c.source_unavailable_observed_on}; not attempted, not reproduced). Retry with --claim ${shellQuote(c.id)}`);
+  }
   let ok = 0;
-  for (const c of claims) {
+  for (const c of attempt) {
     try {
       const k = kindOf(c);
       const replay = k === 'external-suite' ? replayExternalSuite
@@ -651,10 +691,11 @@ function main() {
       fail(`${c.id}: ${e.message}`);
     }
   }
-  console.log(`\n${ok}/${claims.length} claims reproduced`);
-  if (ok !== claims.length) process.exitCode = 1;
+  const summary = replaySummary(ok, attempt.length, unavailable.length);
+  console.log(`\n${summary.line}`);
+  if (summary.exitCode) process.exitCode = summary.exitCode;
 }
 
-module.exports = { validateRunnerOutput, validateClaim, replayVerifierClaim, validateExternalSuiteOutput, shellQuote, kindOf, KINDS, REPO_RE };
+module.exports = { validateRunnerOutput, validateClaim, replayVerifierClaim, validateExternalSuiteOutput, shellQuote, kindOf, KINDS, REPO_RE, isUnavailable, partitionForReplay, replaySummary };
 
 if (require.main === module) main();

@@ -101,6 +101,12 @@ jobs:
           else node interop/replay.js --list > "$RUNNER_TEMP/plan.tsv"; fi
           [ -s "$RUNNER_TEMP/plan.tsv" ] || { echo "::error::no claims selected"; exit 1; }
           echo "selected:"; cat "$RUNNER_TEMP/plan.tsv"
+          # A full run does not try to clone a source the registry records as
+          # no longer public. Naming one with the `claim` input still attempts
+          # it, so a source that comes back can be re-proven.
+          : > "$RUNNER_TEMP/unavailable.txt"
+          if [ -z "$CLAIM" ]; then node interop/replay.js --list --unavailable | cut -f1 > "$RUNNER_TEMP/unavailable.txt"; fi
+          echo "recorded unavailable (skipped):"; cat "$RUNNER_TEMP/unavailable.txt"
 
       - name: Snapshot protected tree (baseline includes the overlay)
         run: env -i PATH="$PATH" node "$RUNNER_TEMP/harness-integrity.js" snapshot "$RUNNER_TEMP/integrity.json" --root "$PWD"
@@ -108,12 +114,19 @@ jobs:
       - name: Replay claims under per-kind isolation
         run: |
           set -euo pipefail
-          failed=0; total=0
+          failed=0; total=0; unavailable=0
           while IFS=$'\t' read -r id kind adapter; do
             total=$((total+1))
+            if grep -Fxq -- "$id" "$RUNNER_TEMP/unavailable.txt"; then
+              unavailable=$((unavailable+1))
+              echo "::warning::$id: source recorded as no longer public; not attempted, not reproduced"
+              continue
+            fi
             echo "::group::replay $id ($kind)"
             case "$kind" in
-              bolyra-suite)
+              # A verifier claim clones and spawns third-party code exactly as
+              # a host claim does, so it gets the same container.
+              bolyra-suite|bolyra-suite-verifier)
                 docker run --rm \
                   --user "$(id -u):$(id -g)" -e HOME=/tmp -e CLAIM_ID="$id" \
                   -v "$PWD:/work:ro" --tmpfs /tmp:rw,exec -w /work \
@@ -129,5 +142,6 @@ jobs:
             # Verify from the staged copy, scrubbed env, after EVERY claim (failed ones too).
             env -i PATH="$PATH" node "$RUNNER_TEMP/harness-integrity.js" verify "$RUNNER_TEMP/integrity.json" --root "$PWD"
           done < "$RUNNER_TEMP/plan.tsv"
-          echo "$((total-failed))/$total claims reproduced"
-          [ "$failed" -eq 0 ]
+          # Unavailable is never reproduced, and a run that skipped one is red.
+          echo "$((total-failed-unavailable))/$total claims reproduced, $unavailable unavailable"
+          [ "$failed" -eq 0 ] && [ "$unavailable" -eq 0 ]

@@ -2,12 +2,15 @@
 
 Every external interoperability claim Bolyra publishes (in
 `spec/IMPLEMENTER.md`, the IETF draft's Implementation Status section, or the
-landing page) must be mechanically reproducible from pins alone. This
-directory is that mechanism.
+landing page) must be mechanically reproducible from pins alone on the day it
+is published. This directory is that mechanism. A claim is a dated measurement:
+if its source later stops being public, the claim stays on record and is marked
+as no longer replayable (see [Source availability](#source-availability)).
 
 ```
 node interop/replay.js            # replay every claim in claims.json
 node interop/replay.js --check    # offline: validate registry + suite pins
+node interop/replay.js --list --unavailable   # claims whose source is no longer public
 node interop/replay.js --claim <id> --keep
 ```
 
@@ -51,6 +54,38 @@ the pinned runner via the committed HUT adapter.
   when the pin has not been run before.
 - **Submitting a claim**: see [SUBMITTING.md](SUBMITTING.md). `verification_run_url`
   is a reserved field (not rendered in v1; rejected on submissions).
+
+## Source availability
+
+A claim replays only while the implementer's repository is public at the pinned
+commit. When a maintainer observes that it no longer is, the claim gets
+`"source_unavailable_observed_on": "YYYY-MM-DD"` (the day it was observed).
+Pins, counts and the recorded verification date stay as they were.
+
+- A full replay (`node interop/replay.js`, or the dispatch workflow with no
+  `claim` input) does not try to clone such a source. It reports the claim as
+  unavailable, never as reproduced, and the run exits non-zero:
+  `1/5 claims reproduced, 4 unavailable`.
+- Naming the claim (`--claim <id>`, or the workflow's `claim` input) still
+  attempts it. If the source is public again and the replay is green, remove
+  the field in the same change.
+- `--check` keeps validating every record offline.
+- The conformance page shows such a claim without links and with a dated
+  notice, and every other place the claim is published says the same.
+- The field is recorded by maintainers. A submission that carries it is
+  refused.
+
+Recorded so far:
+
+- 2026-12-25: `stillmarcus24/x402-authority-verifier-kit` (four claims). The
+  repository was public when each result was verified and was no longer
+  publicly accessible on this date.
+
+Correction, 2026-12-25: the registry text for the `660902f6` claim said the pin
+"fails closed incorrectly" on a corrupt trust store. The measured behavior was
+a fail-open (the same signed request became an allow), as
+`spec/IMPLEMENTER.md` §9 has stated since the result was recorded. The registry
+text now says "fails open". No pin or count changed.
 
 ## CI
 

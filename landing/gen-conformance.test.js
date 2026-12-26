@@ -111,3 +111,36 @@ test('checkFile: identical passes, one-byte drift fails naming the line, missing
   assert.ok(r.diff.length >= 1 && r.diff[0].includes('2026-09-0'), r.diff.join('\n'));
   assert.strictEqual(checkFile(reg, path.join(dir, 'missing.html')).ok, false);
 });
+
+// ---- source availability --------------------------------------------------
+const GONE = { source_unavailable_observed_on: '2026-12-25' };
+const NOTICE = 'The source repository was public when this result was verified. On 2026-12-25, it was no longer publicly accessible. This result cannot currently be replayed from the published pins.';
+
+test('an unavailable source renders as text, never as a link to a dead repository', () => {
+  const html = renderRegistry({ claims: [ext(GONE)] });
+  assert.ok(!html.includes('href="https://github.com/example/kit'));
+  assert.ok(html.includes('<td>example/kit</td>'));
+  assert.ok(html.includes(`<td><code>${'a'.repeat(40)}</code></td>`));
+});
+test('an unavailable source carries the dated notice; an available one does not', () => {
+  assert.ok(renderRegistry({ claims: [ext(GONE)] }).includes(NOTICE));
+  const live = renderRegistry({ claims: [ext()] });
+  assert.ok(!live.includes('no longer publicly accessible'));
+  assert.ok(live.includes('href="https://github.com/example/kit"'));
+});
+test('a malformed availability date is a registry error', () => {
+  assert.ok(has(validateRegistry({ claims: [ext({ source_unavailable_observed_on: 'soon' })] }), /source_unavailable_observed_on must be a YYYY-MM-DD date/));
+});
+test('the page does not promise that every claim replays', () => {
+  const html = renderRegistry({ claims: [ext()] });
+  assert.ok(!html.includes('mechanically reproducible'));
+  assert.ok(html.includes('Dated interoperability measurements, including the commits tested and any known limitations on replay.'));
+  assert.ok(html.includes('the implementer&#39;s published numbers reproduced at the pin on the recorded date'));
+});
+test('the real registry links nothing at the withdrawn verifier kit', () => {
+  const reg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'interop', 'claims.json'), 'utf8'));
+  const html = renderRegistry(reg);
+  assert.ok(!html.includes('href="https://github.com/stillmarcus24'));
+  assert.ok(html.includes('href="https://github.com/khandrew1/mcp-use-evc-example"'));
+  assert.ok(!/fails closed incorrectly/.test(html));
+});
