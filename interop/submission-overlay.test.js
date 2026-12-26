@@ -205,3 +205,13 @@ test('no temp file survives, on success or on refusal', () => {
   assert.strictEqual(run(bad.repo, ['--ref', bad.subSha, '--claim', 'k@4']).status, 1);
   assert.deepStrictEqual(leftovers(bad.repo), []);
 });
+
+test('a submission may not carry availability metadata (maintainers record it, after observing it)', () => {
+  const NEW = { ...EXT_CLAIM, id: 'ext@2', source_unavailable_observed_on: '2026-12-25' };
+  const { repo, subSha } = makeRepo((r) => writeRegistry(r, [BASE_CLAIM, NEW]));
+  const r = run(repo, ['--ref', subSha, '--claim', 'ext@2']);
+  assert.strictEqual(r.status, 1);
+  assert.match(r.stderr, /source_unavailable_observed_on is maintainer-recorded/);
+  const reg = JSON.parse(fs.readFileSync(path.join(repo, 'interop', 'claims.json'), 'utf8'));
+  assert.deepStrictEqual(reg.claims.map((c) => c.id), ['base@1']);
+});

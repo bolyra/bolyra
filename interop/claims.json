@@ -42,6 +42,7 @@
     },
     {
       "id": "x402-authority-verifier-kit@35e209d/own-corpus",
+      "source_unavailable_observed_on": "2026-12-25",
       "kind": "external-suite",
       "published_in": [
         "spec/IMPLEMENTER.md §9 (Independent implementations)",
@@ -71,12 +72,13 @@
     },
     {
       "id": "x402-authority-verifier-kit@660902f6/verifier_envelope@0.10.0",
+      "source_unavailable_observed_on": "2026-12-25",
       "kind": "bolyra-suite-verifier",
       "published_in": [
         "spec/IMPLEMENTER.md §9 (Independent implementations)",
         "bolyra.ai conformance section"
       ],
-      "claim_text": "11/11 verifier_envelope vectors, vector set 0.10.0, at pinned commit 660902f6 (Bolyra-suite, wire-envelope coverage only). This pin ALSO fails closed incorrectly on a corrupt trust store: a present-but-unparseable trusted-issuers file collapsed into the absent sentinel and the same signed request became an allow. Separately, internal_error at this pin exits 0, which §7.1 forbids; that finding is source review, not an executed result, because the fail-open masks the exit path. Both are FIXED at 1aa9d88. Not full EVC conformance.",
+      "claim_text": "11/11 verifier_envelope vectors, vector set 0.10.0, at pinned commit 660902f6 (Bolyra-suite, wire-envelope coverage only). This pin ALSO fails open on a corrupt trust store: a present-but-unparseable trusted-issuers file collapsed into the absent sentinel and the verifier returned allow despite the corrupt trust store. Separately, internal_error at this pin exits 0, which §7.1 forbids; that finding is source review, not an executed result, because the fail-open masks the exit path. Both are FIXED at 1aa9d88. Not full EVC conformance.",
       "verified_on": "2026-09-22",
       "implementer": {
         "repo": "https://github.com/stillmarcus24/x402-authority-verifier-kit",
@@ -107,6 +109,7 @@
     },
     {
       "id": "x402-authority-verifier-kit@1aa9d88/verifier_envelope@0.11.0",
+      "source_unavailable_observed_on": "2026-12-25",
       "kind": "bolyra-suite-verifier",
       "published_in": [
         "spec/IMPLEMENTER.md §9 (Independent implementations)",
@@ -143,6 +146,7 @@
     },
     {
       "id": "x402-authority-verifier-kit@1aa9d88/verifier_config_fault@0.11.0",
+      "source_unavailable_observed_on": "2026-12-25",
       "kind": "bolyra-suite-verifier",
       "published_in": [
         "spec/IMPLEMENTER.md §9 (Independent implementations)",

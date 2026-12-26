@@ -67,6 +67,10 @@ if (matches.length !== 1) die(matches.length ? `duplicate id ${claimId} in ${ref
 const c = matches[0];
 const kind = c.kind === undefined ? 'bolyra-suite' : c.kind;
 if (!KINDS.has(kind)) die(`unknown kind ${kind} (claim ${claimId})`);
+// Availability is something a maintainer records after observing it. A
+// submission that arrives already marked unavailable would be skipped by a
+// full replay, which is the opposite of what a submission is for.
+if ('source_unavailable_observed_on' in c) die(`source_unavailable_observed_on is maintainer-recorded and not accepted on a submission (claim ${claimId})`);
 
 // 2. The base registry, and the duplicate-id refusal. This runs BEFORE any
 //    adapter handling: re-using an existing claim id implies re-using that

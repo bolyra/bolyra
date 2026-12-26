@@ -16,7 +16,9 @@ Exactly one pull request that touches only:
   (pure I/O, see README rules) with its sha256 in `adapter_sha256`;
 - `landing/conformance.html` — regenerated (below).
 
-Do not modify existing claims or adapters. Do not set `verification_run_url`.
+Do not modify existing claims or adapters. Do not set `verification_run_url`
+or `source_unavailable_observed_on` (maintainers record availability; a
+submission carrying it is refused).
 
 `implementer.install` must be exactly one of:
 
