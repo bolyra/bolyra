@@ -395,6 +395,41 @@ jobs:
       - run: npm test
         working-directory: integrations/approvals
 
+  adk-tests:
+    name: ADK adapter — typecheck, test, quickstart, pack (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 20 is the package's minimum; 22 is the release workflow's runtime.
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+
+      # Installs the pinned, published @bolyra/receipts and @google/adk from
+      # npm. Nothing is resolved from a sibling directory in this checkout.
+      - name: Install @bolyra/adk
+        working-directory: integrations/adk
+        run: npm ci
+
+      - run: npm run typecheck
+        working-directory: integrations/adk
+      # Drives a real LlmAgent + InMemoryRunner with a scripted model: no
+      # model key, account or network call.
+      - run: npm test
+        working-directory: integrations/adk
+      - run: npm run quickstart
+        working-directory: integrations/adk
+
+      # The packed tarball, installed into an empty project next to the peer
+      # dependency, must run the same quickstart.
+      - name: Pack, install into a clean project, run the quickstart
+        run: bash integrations/adk/scripts/pack-check.sh
+
   lockfiles:
     name: Lockfiles — clean npm ci per manifest
     runs-on: ubuntu-latest
