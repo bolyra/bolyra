@@ -83,7 +83,7 @@ Recorded so far:
 
 Correction, 2026-12-25: the registry text for the `660902f6` claim said the pin
 "fails closed incorrectly" on a corrupt trust store. The measured behavior was
-a fail-open (the same signed request became an allow), as
+a fail-open (the verifier returned `allow` despite the corrupt trust store), as
 `spec/IMPLEMENTER.md` §9 has stated since the result was recorded. The registry
 text now says "fails open". No pin or count changed.
 

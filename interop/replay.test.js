@@ -638,3 +638,7 @@ test('the dispatch workflow skips unavailable sources on a full run and fails th
   assert.match(WORKFLOW, /claims reproduced, \$unavailable unavailable/);
   assert.match(WORKFLOW, /\[ "\$failed" -eq 0 \] && \[ "\$unavailable" -eq 0 \]/);
 });
+
+test('the dispatch workflow treats a skip-list read error as fatal, never as "attempt the claim"', () => {
+  assert.match(WORKFLOW, /rc=\$\?\n\s+\[ "\$rc" -eq 1 \] \|\| exit "\$rc"/);
+});

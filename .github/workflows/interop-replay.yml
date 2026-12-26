@@ -121,6 +121,11 @@ jobs:
               unavailable=$((unavailable+1))
               echo "::warning::$id: source recorded as no longer public; not attempted, not reproduced"
               continue
+            else
+              # 1 is "not in the skip list". Anything else is a grep error (for
+              # example a missing list), and must never read as "attempt it".
+              rc=$?
+              [ "$rc" -eq 1 ] || exit "$rc"
             fi
             echo "::group::replay $id ($kind)"
             case "$kind" in
