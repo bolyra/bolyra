@@ -20,7 +20,7 @@ const GUARD_COMMAND = 'bash scripts/check-release-hold.sh "${{ steps.tag.outputs
 
 // Package directories currently on hold. A release PR that removes a marker
 // must also remove the directory from this list.
-const HELD = ['integrations/receipts', 'integrations/adk'];
+const HELD = ['integrations/receipts'];
 
 const MARKER_TEXT = [
   'This checkout contains unreleased approval evidence commands.',

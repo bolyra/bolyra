@@ -29,6 +29,14 @@ entries are headed per package, plus the unpublished hosted-verify Worker:
 Contract verifier addresses and circuit artifacts are versioned separately
 under `contracts/deployments/` and `circuits/build/`.
 
+## @bolyra/adk 0.1.0 (Unreleased)
+
+First release. Signed approvals for ADK TypeScript `FunctionTool`: `approvedTool` runs the side
+effect only for a signed, argument-bound approval, and `approveConfirmation` is the approver side.
+Requires `@google/adk` 2.7.0 as a peer and Node 20 or later; ES module only. The first version of a
+new package name is published manually and carries no provenance attestation; later versions
+release through `release.yml`.
+
 ## @bolyra/cli (Unreleased)
 
 Not released. No version has been chosen. `bolyra run` changes behaviour in four ways, and each one
