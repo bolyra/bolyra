@@ -223,8 +223,8 @@ repository. They are deliberately parked, not forgotten: the control is an
 explicit trigger, not calendar rotation.
 
 Trusted Publisher (OIDC) is configured for the npm packages and releases
-publish with provenance attestations (two exceptions, both the first version of a new package name published
-manually without one: `@bolyra/ai` 0.1.0 and `@bolyra/approvals` 0.1.0), but that does not revoke or disable
+publish with provenance attestations (three exceptions, each the first version of a new package name published
+manually without one: `@bolyra/ai` 0.1.0, `@bolyra/approvals` 0.1.0 and `@bolyra/adk` 0.1.0), but that does not revoke or disable
 classic registry tokens. Any unrotated token must still be treated as a
 live credential to the extent its scope permits publishing or API access.
 

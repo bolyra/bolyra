@@ -23,19 +23,28 @@ entries are headed per package, plus the unpublished hosted-verify Worker:
 - `@bolyra/receipts` (npm — signed, hash-chained decision receipts)
 - `@bolyra/evc-conformance` (npm — External Verifier Contract conformance suite)
 - `@bolyra/approvals` (npm — approval boundary checks for agent tool calls)
+- `@bolyra/adk` (npm — signed approvals for ADK TypeScript `FunctionTool`)
 - `bolyra` (PyPI — Python SDK)
 - `integrations/hosted-verify` (private — the hosted verify Worker; headed by deploy)
 
 Contract verifier addresses and circuit artifacts are versioned separately
 under `contracts/deployments/` and `circuits/build/`.
 
-## @bolyra/adk 0.1.0 (Unreleased)
+## @bolyra/adk 0.1.0 (2026-12-26)
 
 First release. Signed approvals for ADK TypeScript `FunctionTool`: `approvedTool` runs the side
 effect only for a signed, argument-bound approval, and `approveConfirmation` is the approver side.
 Requires `@google/adk` 2.7.0 as a peer and Node 20 or later; ES module only. The first version of a
 new package name is published manually and carries no provenance attestation; later versions
 release through `release.yml`.
+
+Release record (there is no git tag for this version, because the tag would trigger `release.yml`
+to publish a version that already exists):
+
+- Source commit: `d6857ebf3c37ab0d2f17002082d499f5a030f0dc` (the registry's `gitHead`)
+- Published: 2026-12-26T04:23:22Z
+- Tarball: `https://registry.npmjs.org/@bolyra/adk/-/adk-0.1.0.tgz`
+- Integrity: `sha512-upL6NzCoccHWICxdv8MsD2WrI+8bWEbF//ENh2USPG7oomv3B8ip2B+h7p4g32B5+dhlA4CK+wkm8RMErq1P4g==`
 
 ## @bolyra/cli (Unreleased)
 
