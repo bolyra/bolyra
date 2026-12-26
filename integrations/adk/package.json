@@ -13,6 +13,7 @@
   "scripts": {
     "build": "tsc",
     "prepare": "tsc",
+    "prepublishOnly": "bash ../../scripts/check-release-hold.sh .",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "tsc -p tsconfig.test.json && node --test build-test/test/*.test.js",
     "quickstart": "node examples/quickstart.mjs",

@@ -29,7 +29,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 export BOLYRA_REPO_ROOT="$ROOT"
 
-# 14 entries: 13 published packages and the operated hosted-verify. The
+# 15 entries: 14 release packages and the operated hosted-verify. The
 # dependency-free @bolyra/evc-conformance has nothing to audit.
 DEFAULT_DIRS=(
   sdk
@@ -45,6 +45,7 @@ DEFAULT_DIRS=(
   integrations/shield
   integrations/mpp-payments
   integrations/approvals
+  integrations/adk
   integrations/hosted-verify
 )
 
@@ -80,6 +81,7 @@ audit_one() (
       "@bolyra/shield": "integrations/shield",
       "@bolyra/mpp": "integrations/mpp-payments",
       "@bolyra/approvals": "integrations/approvals",
+      "@bolyra/adk": "integrations/adk",
     };
     const root = process.env.BOLYRA_REPO_ROOT;
     const p = JSON.parse(fs.readFileSync("package.json"));

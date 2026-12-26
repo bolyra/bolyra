@@ -665,8 +665,8 @@ jobs:
       # needed on disk. Each audited package's root-level npm overrides apply
       # to its resolved tree. These results do not establish the dependency
       # versions installed by downstream consumers.
-      # Covers 14 entries: 13 published packages (including @bolyra/approvals)
-      # and the operated hosted-verify. The dependency-free
+      # Covers 15 entries: 14 release packages (including @bolyra/approvals and
+      # @bolyra/adk) and the operated hosted-verify. The dependency-free
       # @bolyra/evc-conformance has nothing to audit and stays outside the loop.
       # The loop lives in scripts/audit-runtime-deps.sh so it can be run
       # outside CI. It audits EVERY entry and fails at the end if any failed;
