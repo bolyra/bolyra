@@ -139,10 +139,16 @@ for await (const event of resumed) {
 `approveConfirmation` signs nothing if `reviewed` differs from the call inside the interrupt.
 
 The three `binding` values must equal what the tool's own `binding` function derives at execution.
-`operationIdFor` is the default rule on both sides: one operation per function-call id per session.
-ADK keeps a call id that the model or a caller supplies, so two calls in one session can carry the
-same id and would then share an operation id. If your host does not guarantee unique call ids, return
-your own `operationId` from the tool's `binding` function and sign the same value.
+By default, the tool uses `operationIdFor`, which combines the session id and the function call id.
+The approver must supply the same operation id when signing.
+
+ADK keeps a call id that the model or a caller supplies, so two calls in one session can share an
+operation id. A retry with a different call id gets a different default operation id, even if it
+requests the same business action.
+
+If your host does not guarantee unique call ids, or if the same action can be attempted more than
+once, take the operation id from your own record of that action, such as a refund id your backend
+created. Return it from the tool's `binding` function and sign the same value on every attempt.
 
 An operation id can be at most 256 characters. `operationIdFor` percent-encodes both parts and throws
 if the result is longer; it never truncates. With unusually long session or call ids, supply a shorter
@@ -165,10 +171,18 @@ returns anything but `true` blocks the call.
 restart and is not shared between processes.
 
 The claim is made before `execute` runs. If `execute` throws, or the process stops after the claim,
-the approval is spent and the action may not have completed. This package does not promise that an
-action runs exactly once; it promises that one approval does not dispatch twice through the same
-claim store. Keep your downstream call idempotent, for example by passing the operation id as an
-idempotency key.
+the approval is spent and the action may not have completed. The same claim store prevents a
+single-use approval from dispatching twice. A new approval with a different payload hash can still
+pass every check for the same action, even if the operation id is unchanged.
+
+Keep your downstream call idempotent. If the downstream service accepts an idempotency key, use a
+key that stays the same across attempts at the same action. The default operation id stays the same
+only while both the session id and the function call id stay the same. For retries across calls,
+use your own stable operation id as described under "The approver" above.
+
+After a failure or timeout, check whether the action completed before issuing another approval.
+`onDecision` reports `dispatched` just before `execute` is called. It does not report whether the
+action completed.
 
 ## Time-limited approvals
 
@@ -191,7 +205,8 @@ and refuses to be given a `consume` function.
   that the key signed it, not that a particular human reviewed it.
 - **The binding.** `requester`, `audience` and the operation id are only as trustworthy as where you
   derive them from. Derive them from your own session and from the arguments being executed.
-- **Durable claims and idempotency**, as described above.
+- **Durable claims and idempotency**, as described above, including an operation id that stays the
+  same across attempts and a check of the outcome after a failure or timeout.
 - **Argument schemas.** ADK validates arguments at run time only when `parameters` is a zod schema; a
   plain schema object describes the tool to the model and is not enforced. The arguments compared
   with the approval are the ones ADK passes to the tool after that step. A zod schema that changes
