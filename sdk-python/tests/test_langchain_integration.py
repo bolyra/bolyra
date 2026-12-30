@@ -3,8 +3,8 @@
 Requires Node.js >= 18 and the @bolyra/sdk built. Tests are skipped
 if the Node.js bridge is unavailable.
 
-Note: Full end-to-end tests (prove + verify) may take 2+ minutes due to
-snarkjs verification time.
+The end-to-end tests generate and verify real proofs and also need the
+circuit artifacts in circuits/build.
 """
 from __future__ import annotations
 
@@ -68,9 +68,8 @@ class TestBolyraAuthTool:
         """Dev-mode auth succeeds end-to-end.
 
         When Node.js and the SDK are available, the tool MUST return
-        status 'ok'. Bridge timeouts (known issue on some machines where
-        snarkjs verification exceeds the subprocess timeout) cause a
-        skip rather than a false pass.
+        status 'ok'. A bridge timeout is a failure: it means the Node
+        process did not exit after writing its result.
         """
         from integrations.langchain.bolyra_auth_tool import BolyraAuthTool
 
@@ -78,9 +77,6 @@ class TestBolyraAuthTool:
         result = tool.invoke({"scope": "test-scope"})
 
         assert result["tool"] == "bolyra_authenticate"
-        # Bridge timeout is a skip, not a pass
-        if result["status"] == "error" and "timed out" in result.get("message", ""):
-            pytest.skip("Node.js bridge timed out (known on slow machines)")
         assert result["status"] == "ok", f"Expected 'ok', got: {result}"
         assert result["verified"] is True
 
@@ -130,9 +126,6 @@ class TestBolyraAuthTool:
             "required_permissions": ["write_data"],
         })
 
-        # Bridge timeout is a skip
-        if result["status"] == "error" and "timed out" in result.get("message", ""):
-            pytest.skip("Node.js bridge timed out (known on slow machines)")
         assert result["verified"] is False
         assert result["status"] == "insufficient_permissions"
         assert "write_data" in result["message"]

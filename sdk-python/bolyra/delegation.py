@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import time
 
-from bolyra._bridge import resolve_node_sdk, run_node_script
+from bolyra._bridge import EXIT_AFTER_OUTPUT_JS, resolve_node_sdk, run_node_script
 from bolyra.errors import BolyraError, ScopeEscalationError, VerificationError
 from bolyra.types import (
     AgentCredential,
@@ -145,7 +145,7 @@ async function main() {{
     );
     console.log(serialize({{ proof, result }}));
 }}
-main().catch(e => {{
+main().then({EXIT_AFTER_OUTPUT_JS}).catch(e => {{
     // Try to emit a structured error the Python side can recover.
     const payload = {{
         code: e.code || 'UNKNOWN_ERROR',
@@ -238,7 +238,7 @@ async function main() {{
     );
     console.log(serialize(result));
 }}
-main().catch(e => {{
+main().then({EXIT_AFTER_OUTPUT_JS}).catch(e => {{
     const payload = {{
         code: e.code || 'UNKNOWN_ERROR',
         message: e.message || String(e),

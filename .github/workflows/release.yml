@@ -277,16 +277,30 @@ jobs:
         working-directory: sdk-python
         run: python3 -m build
 
-      # Quick pure-Python check in this job. pytest runs from sdk-python/, so
-      # it can import the source tree instead of the installed wheel. The full
-      # suite, including the tests that spawn the Node SDK, runs in the
-      # python-sdk-tests job this job needs; that job holds no publishing
-      # identity.
-      - name: Test (pure Python; the full suite ran in python-sdk-tests)
-        working-directory: sdk-python
+      # Pure-Python check of the wheel that is about to be published. The
+      # tests are copied out of sdk-python/ and run from an empty directory,
+      # so `import bolyra` can only resolve to the installed wheel; the guard
+      # below fails if it resolves anywhere else. The full suite, including
+      # the tests that spawn the Node SDK, ran in the python-sdk-tests job
+      # this job needs; that job holds no publishing identity.
+      - name: Test the built wheel (pure Python)
         run: |
-          pip install dist/bolyra-*.whl
-          python3 -m pytest tests/test_types.py tests/test_delegation.py -v
+          pip install sdk-python/dist/bolyra-*.whl
+          mkdir "$RUNNER_TEMP/wheel-check"
+          cp -R sdk-python/tests "$RUNNER_TEMP/wheel-check/wheel_tests"
+          cd "$RUNNER_TEMP/wheel-check"
+          python3 - <<'PY'
+          import pathlib
+          import sys
+
+          import bolyra
+
+          where = pathlib.Path(bolyra.__file__).resolve()
+          print(f"bolyra imported from {where}")
+          if "site-packages" not in where.parts:
+              sys.exit("ERROR: bolyra did not resolve to the installed wheel")
+          PY
+          python3 -m pytest wheel_tests/test_types.py wheel_tests/test_delegation.py wheel_tests/test_sd_jwt.py -v
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1

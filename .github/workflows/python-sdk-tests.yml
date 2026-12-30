@@ -1,8 +1,9 @@
 name: Python SDK tests
 
-# Reusable job: the `bolyra` Python SDK suite, including the tests that spawn
-# the Node SDK through the subprocess bridge. Called from ci.yml (every push
-# and pull request) and from release.yml (before the PyPI publish job).
+# Reusable job: the whole sdk-python suite, including the tests that spawn the
+# Node SDK through the subprocess bridge and the ones that generate and verify
+# real proofs. Called from ci.yml (every push and pull request) and from
+# release.yml (before the PyPI publish job).
 #
 # It holds no publishing identity. `npm ci` runs third-party install scripts,
 # so this stays out of the job that has `id-token: write`.
@@ -38,26 +39,56 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
 
-      - name: Install the Python SDK
-        working-directory: sdk-python
-        run: pip install -e '.[dev]'
+      # The real-proof tests read the artifacts from circuits/build, the SDK's
+      # default location. CI has no Circom toolchain and the directory is
+      # gitignored, so pull the prebuilt artifacts from @bolyra/circuits, as
+      # the SDK job in ci.yml does.
+      - name: Materialize circuit artifacts from @bolyra/circuits
+        working-directory: sdk
+        run: |
+          npm install --no-save --no-audit --no-fund @bolyra/circuits@0.1.0
+          NODE_PATH="$PWD/node_modules" node ../integrations/cli/scripts/circuits-build-from-package.js "$GITHUB_WORKSPACE/circuits/build"
 
-      # The bridge tests skip themselves when `node` is missing, and fail
-      # with a module error when the SDK is not built. Check both up front so
-      # this job cannot go green without the bridge having been exercised.
+      # langchain-core is needed by tests/test_langchain_integration.py only.
+      - name: Install the Python SDK and test dependencies
+        working-directory: sdk-python
+        run: pip install -e '.[dev]' langchain-core
+
+      # Tests skip themselves when `node`, the built SDK or the circuit
+      # artifacts are missing. Check all three up front, and fail below on any
+      # skip, so this job cannot go green without the bridge having run.
       - name: Check the bridge prerequisites
         run: |
           node --version
-          test -f sdk/dist/index.js || { echo "ERROR: sdk/dist/index.js is missing; the Node SDK was not built" >&2; exit 1; }
+          for f in \
+            sdk/dist/index.js \
+            circuits/build/HumanUniqueness_js/HumanUniqueness.wasm \
+            circuits/build/HumanUniqueness_final.zkey \
+            circuits/build/AgentPolicy_js/AgentPolicy.wasm \
+            circuits/build/AgentPolicy_final.zkey \
+            circuits/build/Delegation_final.zkey; do
+            test -f "$f" || { echo "ERROR: $f is missing" >&2; exit 1; }
+          done
 
-      # test_langchain_integration.py and test_crewai_integration.py cover the
-      # separate bolyra-langchain and bolyra-crewai packages and need their
-      # dependencies; they are not part of the `bolyra` wheel's suite.
       - name: Test
         working-directory: sdk-python
         env:
           BOLYRA_NODE_SDK_PATH: ${{ github.workspace }}/sdk
+        run: python3 -m pytest -v -rs --junitxml="$RUNNER_TEMP/python-sdk-tests.xml"
+
+      - name: Fail on any skipped test
         run: |
-          python3 -m pytest -v -rs \
-            --ignore=tests/test_langchain_integration.py \
-            --ignore=tests/test_crewai_integration.py
+          python3 - "$RUNNER_TEMP/python-sdk-tests.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse(sys.argv[1]).getroot()
+          suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+          tests = sum(int(s.get("tests", 0)) for s in suites)
+          skipped = sum(int(s.get("skipped", 0)) for s in suites)
+          print(f"{tests} tests, {skipped} skipped")
+          if tests == 0:
+              sys.exit("ERROR: no tests ran")
+          if skipped:
+              sys.exit("ERROR: a skipped test means a prerequisite was missing in CI")
+          PY
