@@ -1,0 +1,63 @@
+name: Python SDK tests
+
+# Reusable job: the `bolyra` Python SDK suite, including the tests that spawn
+# the Node SDK through the subprocess bridge. Called from ci.yml (every push
+# and pull request) and from release.yml (before the PyPI publish job).
+#
+# It holds no publishing identity. `npm ci` runs third-party install scripts,
+# so this stays out of the job that has `id-token: write`.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  python-sdk-tests:
+    name: Python SDK — test (with Node bridge)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: sdk/package-lock.json
+
+      # bolyra/_bridge.py runs `node -e` inside the Node SDK directory and
+      # requires ./dist/index.js, so the SDK has to be built first.
+      - name: Build local @bolyra/sdk
+        working-directory: sdk
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Install the Python SDK
+        working-directory: sdk-python
+        run: pip install -e '.[dev]'
+
+      # The bridge tests skip themselves when `node` is missing, and fail
+      # with a module error when the SDK is not built. Check both up front so
+      # this job cannot go green without the bridge having been exercised.
+      - name: Check the bridge prerequisites
+        run: |
+          node --version
+          test -f sdk/dist/index.js || { echo "ERROR: sdk/dist/index.js is missing; the Node SDK was not built" >&2; exit 1; }
+
+      # test_langchain_integration.py and test_crewai_integration.py cover the
+      # separate bolyra-langchain and bolyra-crewai packages and need their
+      # dependencies; they are not part of the `bolyra` wheel's suite.
+      - name: Test
+        working-directory: sdk-python
+        env:
+          BOLYRA_NODE_SDK_PATH: ${{ github.workspace }}/sdk
+        run: |
+          python3 -m pytest -v -rs \
+            --ignore=tests/test_langchain_integration.py \
+            --ignore=tests/test_crewai_integration.py
