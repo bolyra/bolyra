@@ -11,7 +11,7 @@ external dependencies.
 
 from __future__ import annotations
 
-from bolyra._bridge import resolve_node_sdk, run_node_script
+from bolyra._bridge import EXIT_AFTER_OUTPUT_JS, resolve_node_sdk, run_node_script
 from bolyra.errors import InvalidPermissionError, InvalidSecretError
 from bolyra.types import (
     AgentCredential,
@@ -144,7 +144,7 @@ async function main() {{
     );
     console.log(serialize(human));
 }}
-main().catch(e => {{ console.error(e.message); process.exit(1); }});
+main().then({EXIT_AFTER_OUTPUT_JS}).catch(e => {{ console.error(e.message); process.exit(1); }});
 """
     data = run_node_script(script, sdk_path, op="identity")
     return HumanIdentity(
@@ -215,7 +215,7 @@ async function main() {{
     );
     console.log(serialize(agent));
 }}
-main().catch(e => {{ console.error(e.message); process.exit(1); }});
+main().then({EXIT_AFTER_OUTPUT_JS}).catch(e => {{ console.error(e.message); process.exit(1); }});
 """
     data = run_node_script(script, sdk_path, op="identity")
     return AgentCredential(
@@ -280,7 +280,7 @@ async function main() {{
     );
     console.log(serialize({{ human, agent, operatorKeyHex: opKeyHex }}));
 }}
-main().catch(e => {{ console.error(e.message); process.exit(1); }});
+main().then({EXIT_AFTER_OUTPUT_JS}).catch(e => {{ console.error(e.message); process.exit(1); }});
 """
     data = run_node_script(script, sdk_path, op="dev_identities")
 

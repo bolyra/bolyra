@@ -26,7 +26,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from bolyra._bridge import resolve_node_sdk, run_node_script
+from bolyra._bridge import EXIT_AFTER_OUTPUT_JS, resolve_node_sdk, run_node_script
 from bolyra.types import (
     AgentCredential,
     BolyraConfig,
@@ -105,7 +105,7 @@ async function main() {{
         nonce: result.nonce,
     }}));
 }}
-main().catch(e => {{ console.error(e.message); process.exit(1); }});
+main().then({EXIT_AFTER_OUTPUT_JS}).catch(e => {{ console.error(e.message); process.exit(1); }});
 """
 
     data = run_node_script(script, sdk_path, op="handshake")
@@ -170,7 +170,7 @@ async function main() {{
     );
     console.log(serialize(result));
 }}
-main().catch(e => {{ console.error(e.message); process.exit(1); }});
+main().then({EXIT_AFTER_OUTPUT_JS}).catch(e => {{ console.error(e.message); process.exit(1); }});
 """
 
     data = run_node_script(script, sdk_path, op="handshake_verify")

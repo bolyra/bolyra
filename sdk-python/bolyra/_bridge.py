@@ -20,6 +20,14 @@ from bolyra.errors import (
     VerificationError,
 )
 
+# JavaScript for the success path of every bridge script: ``main().then(<this>)``.
+#
+# snarkjs leaves worker threads alive after proving or verifying, so a script
+# that has printed its result does not exit by itself and the caller would wait
+# for the subprocess timeout. The empty write's callback runs once the result
+# already queued on stdout has been flushed, and only then does the process exit.
+EXIT_AFTER_OUTPUT_JS = "() => process.stdout.write('', () => process.exit(0))"
+
 
 def resolve_node_sdk(config: Any | None) -> Path:
     """Resolve the path to the Bolyra Node.js SDK.
