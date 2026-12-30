@@ -228,9 +228,19 @@ jobs:
   # Requires Trusted Publisher on pypi.org:
   #   package=bolyra, owner=bolyra, repo=bolyra,
   #   workflow=release.yml, environment=pypi-publish
+  #
+  # The full Python suite, including the tests that spawn the Node SDK, runs
+  # first in its own job (python-sdk-tests.yml, also run by ci.yml). That job
+  # builds the Node SDK, which runs third-party install scripts, so it is kept
+  # apart from this job's PyPI publishing identity.
+  python-sdk-tests:
+    if: startsWith(github.ref, 'refs/tags/bolyra-python@')
+    uses: ./.github/workflows/python-sdk-tests.yml
+
   publish-pypi:
     name: Publish bolyra (PyPI) ${{ github.ref_name }}
     if: startsWith(github.ref, 'refs/tags/bolyra-python@')
+    needs: python-sdk-tests
     runs-on: ubuntu-latest
     environment: pypi-publish
     permissions:
@@ -267,7 +277,12 @@ jobs:
         working-directory: sdk-python
         run: python3 -m build
 
-      - name: Test (pure Python only — bridge tests need Node SDK built)
+      # Quick pure-Python check in this job. pytest runs from sdk-python/, so
+      # it can import the source tree instead of the installed wheel. The full
+      # suite, including the tests that spawn the Node SDK, runs in the
+      # python-sdk-tests job this job needs; that job holds no publishing
+      # identity.
+      - name: Test (pure Python; the full suite ran in python-sdk-tests)
         working-directory: sdk-python
         run: |
           pip install dist/bolyra-*.whl

@@ -50,6 +50,12 @@ jobs:
           BOLYRA_CIRCUITS_DIR: ${{ runner.temp }}/circuits-build
         run: npm test
 
+  # The `bolyra` Python SDK suite, including the tests that spawn the Node SDK
+  # through the subprocess bridge. release.yml calls the same job before the
+  # PyPI publish.
+  python-sdk-tests:
+    uses: ./.github/workflows/python-sdk-tests.yml
+
   openclaw-tests:
     name: OpenClaw integration — typecheck & test
     runs-on: ubuntu-latest
