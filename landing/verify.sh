@@ -461,6 +461,29 @@ fi
 rm -f "$PG_TMP"
 pass "live /playground bundle executes the repository fixtures correctly (extracted-artifact smoke)"
 
+# The live proposal-approval demo must be exactly the committed, gate-tested
+# page (apps/proposal-approval builds it; deploy.sh ran its unit, build-drift
+# and browser gates on these same bytes before upload). Byte identity first,
+# then the statements a visitor relies on, then the pinned verifier version
+# against the app's lockfile.
+PA_APP="$SCRIPT_DIR/../apps/proposal-approval"
+PA_TMP=$(mktemp "$WORKDIR/proposal-approval.XXXXXX")
+for url in "https://bolyra.ai/proposal-approval" "https://bolyra.ai/proposal-approval.html" "https://bolyra.ai/proposal-approval?vguard=$(date +%s)"; do
+  curl -fsS "$url" -o "$PA_TMP" || { rm -f "$PA_TMP"; fail "GET $url failed"; }
+  cmp -s "$PA_TMP" "$SCRIPT_DIR/proposal-approval.html" || { rm -f "$PA_TMP"; fail "$url differs from landing/proposal-approval.html (stale CDN or wrong deploy source)"; }
+done
+pass "/proposal-approval, /proposal-approval.html and the timestamped query URL are byte-identical to landing/proposal-approval.html"
+for needle in 'id="limits"' 'Interactive demonstration using fictional data.' 'Hosted Verify is not contacted.' 'Sending is simulated. No email is sent.' 'id="proposal-approval-bundle"' "Our hosting access logs record request metadata"; do
+  grep -qF "$needle" "$PA_TMP" || { rm -f "$PA_TMP"; fail "/proposal-approval lacks '$needle'"; }
+done
+PA_PIN=$(grep -oE '@bolyra/receipts@[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?' "$PA_TMP" | sed 's|^@bolyra/receipts@||' | sort -u) || fail "cannot read /proposal-approval receipts pin"
+grep -F '<p class="pin">' "$PA_TMP" | grep -F "<code>@bolyra/receipts@$PA_PIN</code>" >/dev/null || fail "/proposal-approval lacks the visible receipts pin"
+rm -f "$PA_TMP"
+[ "$(printf '%s' "$PA_PIN" | grep -c . || true)" = "1" ] || fail "/proposal-approval must pin exactly one @bolyra/receipts version (got: '$(echo "$PA_PIN" | tr '\n' ' ')')"
+PA_LOCK=$(node -e 'const l=require(require("path").resolve(process.argv[1]));process.stdout.write(l.packages["node_modules/@bolyra/receipts"].version)' "$PA_APP/package-lock.json") || fail "cannot read @bolyra/receipts from apps/proposal-approval/package-lock.json"
+[ "$PA_PIN" = "$PA_LOCK" ] || fail "/proposal-approval shows @bolyra/receipts@$PA_PIN but apps/proposal-approval/package-lock.json has $PA_LOCK"
+pass "/proposal-approval limits notice present; pins @bolyra/receipts@$PA_PIN == lockfile"
+
 # GitHub link sanity — the page CTAs must resolve for unauthenticated visitors.
 # GitHub returns 404 (not 403) for private repos, so this catches re-privatization too.
 declare -a GH_URLS=(

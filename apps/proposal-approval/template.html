@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bolyra -- Two Checks Before an Agent Acts</title>
+<meta name="description" content="An interactive demonstration with fictional data: an agent's signed authorization and a manager's signed approval for one exact proposal are checked separately in your browser before a simulated send.">
+<meta property="og:title" content="Bolyra -- Two Checks Before an Agent Acts">
+<meta property="og:description" content="Play the manager: approve, deny, edit the proposal, reuse the approval, revoke the authorization. Fictional data, simulated registry, simulated send.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://bolyra.ai/proposal-approval">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230a0a0a'/%3E%3Ctext x='32' y='44' font-family='-apple-system,BlinkMacSystemFont,sans-serif' font-size='38' font-weight='700' text-anchor='middle' fill='%236366f1'%3EB%3C/text%3E%3C/svg%3E">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg: #0a0a0a; --bg-elevated: #111113; --bg-code: #1a1a2e;
+  --text: #e0e0e0; --text-muted: #888; --accent: #818cf8; --accent-hover: #a5b4fc;
+  --green: #4ade80; --red: #f87171; --orange: #fb923c; --cyan: #22d3ee;
+  --border: #222; --max-width: 960px;
+}
+body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; -webkit-font-smoothing: antialiased; min-height: 100vh; }
+a { color: var(--accent); text-decoration: none; transition: color 0.2s; }
+a:hover { color: var(--accent-hover); }
+code, .mono, pre { font-family: ui-monospace, monospace; }
+code { font-size: 0.85em; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+.container { max-width: var(--max-width); margin: 0 auto; padding: 0 20px; }
+nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background: rgba(10,10,10,0.9); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+nav .container { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+nav .logo { font-size: 1.15rem; font-weight: 700; color: var(--text); }
+nav .nav-links { display: flex; gap: 20px; list-style: none; }
+nav .nav-links a { color: var(--text-muted); font-size: 0.875rem; }
+nav .nav-links a:hover { color: var(--text); }
+main.container { padding-top: 80px; padding-bottom: 60px; }
+h1 { font-size: 1.75rem; font-weight: 700; margin-bottom: 8px; }
+h1 span { color: var(--accent); }
+h3 { font-size: 1rem; margin: 18px 0 6px; }
+.subtitle { color: var(--text-muted); font-size: 0.95rem; margin-bottom: 20px; }
+.pin { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 20px; }
+.muted { color: var(--text-muted); }
+.small { font-size: 0.8rem; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.field-label { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.field-hint { font-size: 0.78rem; color: var(--text-muted); }
+.input { width: 100%; background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 0.85rem; font-family: inherit; }
+.input, button.btn { border-color: #737373; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+/* No smooth scrolling here: an animated scroll still running when the page redraws can carry the focused control out of view. */
+html { scroll-behavior: auto; scroll-padding-top: 64px; scroll-padding-bottom: 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 16px; }
+.btn { background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 14px; font-family: inherit; font-size: 0.85rem; cursor: pointer; transition: all 0.2s; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary { background: #4f46e5; border-color: var(--accent); color: #fff; font-weight: 600; }
+.btn-primary:hover:not(:disabled) { background: #4338ca; }
+.btn-ghost { background: transparent; }
+.status { display: inline-block; font-size: 0.78rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid; }
+.status-ok { color: var(--green); border-color: rgba(74,222,128,0.4); }
+.status-bad { color: var(--red); border-color: rgba(248,113,113,0.4); }
+.status-neutral { color: var(--text-muted); border-color: var(--border); }
+.results, .export { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; }
+.results-head { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+.table-wrap { overflow-x: auto; margin: 10px 0; }
+table.rows { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+table.rows th, table.rows td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.rows td { overflow-wrap: anywhere; }
+table.rows th:first-child, table.rows td:first-child { white-space: nowrap; overflow-wrap: normal; }
+table.rows th { color: var(--text-muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+@media (max-width: 400px) { table.rows th { text-transform: none; letter-spacing: normal; } table.rows th, table.rows td { padding-inline: 3px; } }
+pre.code { background: var(--bg-code); border-radius: 6px; padding: 10px 12px; font-size: 0.76rem; overflow-x: auto; margin-top: 8px; white-space: pre; }
+pre.code-tall { max-height: 320px; overflow: auto; }
+.kv > div { margin: 3px 0; }
+.row { display: flex; gap: 8px; align-items: center; }
+.licenses { margin-top: 40px; font-size: 0.8rem; color: var(--text-muted); }
+.licenses details { margin: 4px 0; }
+.licenses summary { cursor: pointer; }
+.licenses pre { white-space: pre-wrap; font-size: 0.7rem; max-height: 240px; overflow: auto; background: var(--bg-elevated); padding: 10px; border-radius: 6px; margin-top: 6px; }
+[hidden] { display: none !important; }
+noscript { display: block; padding: 20px; border: 1px solid var(--border); border-radius: 8px; }
+@media (max-width: 640px) { .grid-2 { grid-template-columns: 1fr; } nav .nav-links { gap: 12px; } h1 { font-size: 1.4rem; } }
+.notice { background: var(--bg-elevated); border: 1px solid var(--orange); border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; font-size: 0.9rem; }
+.notice p { margin: 6px 0; }
+.check-card { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+.check-card .row { justify-content: space-between; }
+.warn { color: var(--orange); margin: 6px 0; }
+pre.code.proposal-body { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 12px; }
+.grid-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; }
+.grid-2 > * { min-width: 0; }
+@media (max-width: 640px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+.outbox { padding-left: 20px; font-size: 0.88rem; }
+details summary { cursor: pointer; font-size: 0.8rem; color: var(--text-muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <a class="logo" href="/">Bolyra</a>
+    <ul class="nav-links">
+      <li><a href="/">Home</a></li>
+      <li><a href="/playground">Playground</a></li>
+      <li><a href="https://github.com/bolyra/bolyra">GitHub</a></li>
+    </ul>
+  </div>
+</nav>
+
+<main class="container">
+  <h1>Two checks before an agent <span>acts</span></h1>
+  <p class="subtitle">An agent wants to send a commercial proposal. The simulated send requires two checks to pass: the agent holds an active authorization, and a manager approved this exact proposal. You play the manager.</p>
+  <div class="notice" id="limits">
+    <p><strong>Interactive demonstration using fictional data.</strong></p>
+    <p>Your browser verifies a signed test authorization and a separate approval for the exact proposal. The authorization registry and revocation state are simulated in this page. Hosted Verify is not contacted.</p>
+    <p>You play the manager using a temporary signing key. The example authorization uses a test signing key whose private key is publicly available. It demonstrates signature verification without establishing who issued the authorization. No human identity, live agent or zero-knowledge proof is verified.</p>
+    <p>Sending is simulated. No email is sent. Reloading clears the demonstration state. This example provides no production enforcement or delivery guarantee.</p>
+  </div>
+  <p class="pin">Your browser runs the classical authorization check from Hosted Verify and the approval check from <code>@bolyra/receipts@{{RECEIPTS_VERSION}}</code>. The demo sends no proposal, decision or interaction data. Our hosting access logs record request metadata, including IP addresses and browser information.</p>
+  <div class="sr-only" id="announcement" role="status" aria-atomic="true"></div>
+  <div id="app"><noscript>This demonstration runs in your browser and needs JavaScript.</noscript></div>
+  <details class="licenses"><summary>Bundled open-source licenses</summary>
+{{LICENSES}}
+  </details>
+</main>
+
+<script id="proposal-approval-bundle">{{BUNDLE}}</script>
+</body>
+</html>
