@@ -171,8 +171,10 @@ auditors can independently confirm our reasoning.
   the peer range needs to widen.
 
 - **`ws` consumer caveat (`@bolyra/sdk` and its dependants).** The
-  repository's updated `ws` overrides select `8.23.1`, addressing
-  GHSA-37g9-w4hg-h9qr in those repository installations. npm ignores
+  repository's updated `ws` overrides select `8.23.4`, addressing
+  GHSA-37g9-w4hg-h9qr, GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr,
+  GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525 in those repository
+  installations. npm ignores
   overrides declared by installed dependencies, so these pins do not force a
   patched `ws` in downstream applications. Consumers must inspect their own
   resolved dependency tree, update affected dependencies or configure an
