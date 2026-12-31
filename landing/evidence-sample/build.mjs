@@ -24,7 +24,7 @@ const PAGE = path.join(landing, 'evidence-report-sample.html');
 const OUT_DIR = path.join(landing, 'evidence-report-sample');
 
 /** Last commit that touched the operator-trial tool sources, lockfile and fixture. deploy.sh refuses to ship if any of those changed since. */
-export const PIN_COMMIT = '175615aa01c774e2262704f0bf5312b40f131274';
+export const PIN_COMMIT = '1c2cbf987e4392c4719795f05c0a0a91bbba8e08';
 /** Status counts the committed fixture must produce. A different tool or fixture must change this line on purpose. */
 export const BASELINE = { SIGNED: 18, OBSERVED: 12, DERIVED: 21, ABSENT: 27, FAILED: 0 };
 export const BUNDLE_FILES = ['receipts.jsonl', 'summary.json', 'signer.json', 'VERIFY.txt'];
