@@ -1,0 +1,33 @@
+{
+  "name": "bolyra-proposal-approval",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Source for bolyra.ai/proposal-approval: a prebuilt static page where two independent checks gate one fictional action in the browser. Output is landing/proposal-approval.html.",
+  "type": "module",
+  "config": {
+    "receiptsVersion": "0.12.2",
+    "sdkVersion": "0.6.1"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check",
+    "test": "node --test test/unit/*.test.js test/build.test.js",
+    "test:browser": "node test/browser.mjs"
+  },
+  "dependencies": {
+    "@bolyra/receipts": "0.12.2",
+    "@bolyra/sdk": "0.6.1",
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.0",
+    "@zk-kit/eddsa-poseidon": "1.1.0",
+    "poseidon-lite": "0.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0"
+  },
+  "engines": {
+    "node": "^20.19.0 || ^22.12.0 || >=23.0.0"
+  },
+  "license": "Apache-2.0"
+}

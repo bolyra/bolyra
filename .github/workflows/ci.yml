@@ -576,6 +576,37 @@ jobs:
         working-directory: apps/playground
         run: npm run test:cli
 
+  proposal-approval:
+    name: Proposal approval demo — unit, build drift and browser gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+
+      # landing/proposal-approval.html is generated from apps/proposal-approval and committed.
+      - name: Install (clean)
+        working-directory: apps/proposal-approval
+        run: npm ci
+
+      - name: Unit and build tests
+        working-directory: apps/proposal-approval
+        run: npm test
+
+      - name: Committed page matches a fresh build
+        working-directory: apps/proposal-approval
+        run: npm run check
+
+      - name: Provision Chromium
+        working-directory: apps/proposal-approval
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser gate (committed page under the production CSP, no network beyond the document)
+        working-directory: apps/proposal-approval
+        run: npm run test:browser
+
   typecheck-all:
     name: Typecheck — all TypeScript packages
     runs-on: ubuntu-latest

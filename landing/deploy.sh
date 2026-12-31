@@ -35,6 +35,7 @@ VIDEO7="$SCRIPT_DIR/video-frameworks.html"
 VIDEO8="$SCRIPT_DIR/video-oauth.html"
 VIDEO9="$SCRIPT_DIR/video-how-it-works.html"
 PLAYGROUND="$SCRIPT_DIR/playground.html"
+PROPOSAL_APPROVAL="$SCRIPT_DIR/proposal-approval.html"
 CONFORMANCE="$SCRIPT_DIR/conformance.html"
 OPERATOR_TRIAL="$SCRIPT_DIR/operator-trial.html"
 DESIGN_PARTNERS="$SCRIPT_DIR/design-partners.html"
@@ -42,7 +43,7 @@ USAGE_BEACON="$SCRIPT_DIR/e"
 EVIDENCE_SAMPLE="$SCRIPT_DIR/evidence-report-sample.html"
 EVIDENCE_SAMPLE_DIR="$SCRIPT_DIR/evidence-report-sample"
 
-for f in "$INDEX" "$PROTOCOL" "$BLOG" "$BLOG1" "$BLOG2" "$BLOG3" "$BLOG4" "$BLOG5" "$BLOG6" "$VIDEO" "$VIDEO2" "$VIDEO3" "$VIDEO4" "$VIDEO5" "$VIDEO6" "$VIDEO7" "$VIDEO8" "$VIDEO9" "$PLAYGROUND" "$CONFORMANCE" "$OPERATOR_TRIAL" "$DESIGN_PARTNERS" "$USAGE_BEACON" "$EVIDENCE_SAMPLE" "$EVIDENCE_SAMPLE_DIR/report.json" "$EVIDENCE_SAMPLE_DIR/bundle/receipts.jsonl" "$EVIDENCE_SAMPLE_DIR/bundle/summary.json" "$EVIDENCE_SAMPLE_DIR/bundle/signer.json" "$EVIDENCE_SAMPLE_DIR/bundle/VERIFY.txt"; do
+for f in "$INDEX" "$PROTOCOL" "$BLOG" "$BLOG1" "$BLOG2" "$BLOG3" "$BLOG4" "$BLOG5" "$BLOG6" "$VIDEO" "$VIDEO2" "$VIDEO3" "$VIDEO4" "$VIDEO5" "$VIDEO6" "$VIDEO7" "$VIDEO8" "$VIDEO9" "$PLAYGROUND" "$PROPOSAL_APPROVAL" "$CONFORMANCE" "$OPERATOR_TRIAL" "$DESIGN_PARTNERS" "$USAGE_BEACON" "$EVIDENCE_SAMPLE" "$EVIDENCE_SAMPLE_DIR/report.json" "$EVIDENCE_SAMPLE_DIR/bundle/receipts.jsonl" "$EVIDENCE_SAMPLE_DIR/bundle/summary.json" "$EVIDENCE_SAMPLE_DIR/bundle/signer.json" "$EVIDENCE_SAMPLE_DIR/bundle/VERIFY.txt"; do
   if [ ! -f "$f" ]; then
     echo "ERROR: $f not found" >&2
     exit 1
@@ -159,6 +160,19 @@ SNAP_CSP=$(tr -d '\r' < "$PLAYGROUND_APP/test/fixtures/csp.txt" | sed '/^$/d' | 
 echo "OK: live CSP matches the browser-gate snapshot"
 ( cd "$PLAYGROUND_APP" && npm ci --no-audit --no-fund >/dev/null && npm test && npm run check && npm run test:browser && npm run test:cli ) || { echo "ERROR: playground gates failed — landing/playground.html must not be deployed" >&2; exit 1; }
 echo "OK: playground gates passed (unit, artifact, build drift, browser under production CSP, CLI on browser export)"
+
+# Proposal-approval demo pre-upload gates. landing/proposal-approval.html is
+# GENERATED from apps/proposal-approval. Before any byte reaches S3: the unit
+# tests pass, the committed page matches a fresh build, and the committed page
+# works in Chromium under the production CSP with no network beyond the
+# document. Its browser gate applies its own CSP snapshot, which must be the
+# same policy the playground gate just compared with the live site.
+echo "→ proposal-approval pre-upload gates (apps/proposal-approval)"
+PROPOSAL_APP="$SCRIPT_DIR/../apps/proposal-approval"
+PROPOSAL_CSP=$(tr -d '\r' < "$PROPOSAL_APP/test/fixtures/csp.txt" | sed '/^$/d' | head -1)
+[ "$PROPOSAL_CSP" = "$LIVE_CSP" ] || { echo "ERROR: live CSP differs from apps/proposal-approval/test/fixtures/csp.txt — update the snapshot (and re-run the browser gate) before deploying" >&2; exit 1; }
+( cd "$PROPOSAL_APP" && npm ci --no-audit --no-fund >/dev/null && npm test && npm run check && npm run test:browser ) || { echo "ERROR: proposal-approval gates failed — landing/proposal-approval.html must not be deployed" >&2; exit 1; }
+echo "OK: proposal-approval gates passed (unit, build drift, browser under production CSP)"
 
 echo "→ uploading index.html to s3://$BUCKET/"
 aws s3 cp "$INDEX" "s3://$BUCKET/index.html" \
@@ -372,6 +386,14 @@ aws s3 cp "$PLAYGROUND" "s3://$BUCKET/playground.html" \
 aws s3 cp "$PLAYGROUND" "s3://$BUCKET/playground" \
   --content-type "text/html; charset=utf-8" \
   --cache-control "public, max-age=300"
+
+echo "→ uploading proposal-approval.html to s3://$BUCKET/"
+aws s3 cp "$PROPOSAL_APPROVAL" "s3://$BUCKET/proposal-approval.html" \
+  --content-type "text/html; charset=utf-8" \
+  --cache-control "public, max-age=300"
+aws s3 cp "$PROPOSAL_APPROVAL" "s3://$BUCKET/proposal-approval" \
+  --content-type "text/html; charset=utf-8" \
+  --cache-control "public, max-age=300"
 echo "→ uploading evidence-report-sample (page, JSON, input bundle) to s3://$BUCKET/"
 aws s3 cp "$EVIDENCE_SAMPLE" "s3://$BUCKET/evidence-report-sample.html" \
   --content-type "text/html; charset=utf-8" \
@@ -417,13 +439,13 @@ done
 echo "→ invalidating CloudFront ($DISTRIBUTION_ID)"
 INVALIDATION_ID=$(aws cloudfront create-invalidation \
   --distribution-id "$DISTRIBUTION_ID" \
-  --paths "/index.html" "/" "/video-how-it-works.html" "/video-how-it-works" "/402.html" "/402" "/blog.html" "/blog" "/blog-1.html" "/blog-1" "/blog-2.html" "/blog-2" "/blog-3.html" "/blog-3" "/blog-4.html" "/blog-4" "/blog-5.html" "/blog-5" "/blog-6.html" "/blog-6" "/benchmark.html" "/benchmark" "/agent-spend.html" "/agent-spend" "/conformance.html" "/conformance" "/operator-trial.html" "/operator-trial" "/design-partners.html" "/design-partners" "/video-replay-check.html" "/video-replay-check" "/video-cli.html" "/video-cli" "/animations.jsx" "/system.jsx" "/scenes_replaycheck.jsx" "/scenes_cli.jsx" "/video.html" "/video" "/video-receipts.html" "/video-receipts" "/video-delegation.html" "/video-delegation" "/video-handshake.html" "/video-handshake" "/video-devmode.html" "/video-devmode" "/video-offchain.html" "/video-offchain" "/video-frameworks.html" "/video-frameworks" "/video-oauth.html" "/video-oauth" "/playground.html" "/playground" "/school.html" "/school" "/school-animations.jsx" "/school-kit.jsx" "/school-scenes.jsx" "/evidence-report-sample.html" "/evidence-report-sample" "/evidence-report-sample/report.json" "/evidence-report-sample/bundle/receipts.jsonl" "/evidence-report-sample/bundle/summary.json" "/evidence-report-sample/bundle/signer.json" "/evidence-report-sample/bundle/VERIFY.txt" \
+  --paths "/index.html" "/" "/video-how-it-works.html" "/video-how-it-works" "/402.html" "/402" "/blog.html" "/blog" "/blog-1.html" "/blog-1" "/blog-2.html" "/blog-2" "/blog-3.html" "/blog-3" "/blog-4.html" "/blog-4" "/blog-5.html" "/blog-5" "/blog-6.html" "/blog-6" "/benchmark.html" "/benchmark" "/agent-spend.html" "/agent-spend" "/conformance.html" "/conformance" "/operator-trial.html" "/operator-trial" "/design-partners.html" "/design-partners" "/video-replay-check.html" "/video-replay-check" "/video-cli.html" "/video-cli" "/animations.jsx" "/system.jsx" "/scenes_replaycheck.jsx" "/scenes_cli.jsx" "/video.html" "/video" "/video-receipts.html" "/video-receipts" "/video-delegation.html" "/video-delegation" "/video-handshake.html" "/video-handshake" "/video-devmode.html" "/video-devmode" "/video-offchain.html" "/video-offchain" "/video-frameworks.html" "/video-frameworks" "/video-oauth.html" "/video-oauth" "/playground.html" "/playground" "/proposal-approval.html" "/proposal-approval" "/school.html" "/school" "/school-animations.jsx" "/school-kit.jsx" "/school-scenes.jsx" "/evidence-report-sample.html" "/evidence-report-sample" "/evidence-report-sample/report.json" "/evidence-report-sample/bundle/receipts.jsonl" "/evidence-report-sample/bundle/summary.json" "/evidence-report-sample/bundle/signer.json" "/evidence-report-sample/bundle/VERIFY.txt" \
   --query 'Invalidation.Id' \
   --output text)
 
 echo "  invalidation id: $INVALIDATION_ID"
 echo -n "  waiting for completion"
-for _ in $(seq 1 20); do
+for ((poll=1; poll<=20; poll++)); do
   STATUS=$(aws cloudfront get-invalidation \
     --distribution-id "$DISTRIBUTION_ID" \
     --id "$INVALIDATION_ID" \
@@ -436,6 +458,7 @@ for _ in $(seq 1 20); do
   echo -n "."
   sleep 10
 done
+[ "$STATUS" = "Completed" ] || { echo "ERROR: CloudFront invalidation $INVALIDATION_ID has not completed (status: $STATUS)" >&2; exit 1; }
 
 echo "→ live at https://bolyra.ai and https://bolyra.ai/402"
 curl -sI https://bolyra.ai      | grep -iE "last-modified|etag" || true
