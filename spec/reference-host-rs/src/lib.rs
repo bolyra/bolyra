@@ -264,8 +264,9 @@ pub fn spawn_and_supervise(
     // what remains of the wall-clock budget (§6 covers the whole verification)
     // plus a small pipe-drain grace. Bytes written by descendants that
     // inherited the pipe still count toward the output bound — the JS
-    // reference checks overflow at stream close, and so must we, otherwise a
-    // verifier could smuggle an unbounded flood behind a quick non-zero exit.
+    // reference keeps counting until stdout closes or its timeout fires, and
+    // so must we, otherwise a verifier could smuggle an unbounded flood behind
+    // a quick non-zero exit.
     // If something still holds the pipe open past the budget, kill the whole
     // process group: nothing outlives the decision (§16.3).
     let remaining = timeout
@@ -275,7 +276,7 @@ pub fn spawn_and_supervise(
     if eof.is_err() {
         // stdout never closed within the budget: this IS the §6 wall-clock
         // timeout firing at stream-close time (the JS reference's timer fires
-        // while it waits for 'close', so timeout wins precedence there too).
+        // while it waits for stdout to close, so timeout wins there too).
         // Record it for precedence and kill the group.
         killed_timeout = true;
         kill_process_group(child_pgid);
@@ -914,7 +915,8 @@ mod tests {
         // Codex review finding: the parent verifier exits non-zero immediately
         // while a background descendant floods the inherited stdout pipe past
         // the bound. Overflow dominates the non-zero exit (§7.2 precedence,
-        // matching reference-host.js, which checks overflow at stream close).
+        // matching reference-host.js, which counts until stdout closes or
+        // its timeout fires).
         let out = spawn_and_supervise(
             &sh("(sleep 0.05; head -c 300000 /dev/zero) & exit 1"),
             b"{}",
@@ -941,7 +943,7 @@ mod tests {
         // Codex round 2: parent exits non-zero immediately, a quiet descendant
         // holds stdout open past the budget. The wall-clock timeout fires at
         // stream-close time and wins precedence over the non-zero exit,
-        // matching the JS reference (its timer fires while awaiting 'close').
+        // matching the JS reference (its timer fires while stdout is open).
         let out = spawn_and_supervise(
             &sh("sleep 0.5 & exit 1"),
             b"{}",

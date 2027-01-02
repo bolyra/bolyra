@@ -46,8 +46,17 @@ const nonceStore = process.env.HUT_NONCE_STORE || null;
 // moment it authorizes the action — i.e. AFTER every §7.3 reservation succeeds and
 // immediately before returning `allow`. It MUST NOT write on any deny.
 const actionLog = process.env.HUT_ACTION_LOG || null;
+// After a timeout or overflow kill, how long the host waits for the verifier to
+// terminate before it answers anyway.
+const REAP_GRACE_MS = 1000;
+// Once this much is queued for a stderr reader that is not reading, the host
+// drops further diagnostics (the chunk that crosses the line is still queued).
+const STDERR_RELAY_MAX_QUEUED_BYTES = 65536;
 
+let emitted = false;
 function emit(decision) {
+  if (emitted) return;
+  emitted = true;
   process.stdout.write(JSON.stringify(decision), () => process.exit(0));
 }
 
@@ -60,14 +69,54 @@ if (!Array.isArray(verifierCmd) || verifierCmd.length === 0) {
 }
 
 function run(request) {
-  const child = spawn(verifierCmd[0], verifierCmd.slice(1), { stdio: ['pipe', 'pipe', 'inherit'] });
+  // The verifier runs in its own process group (POSIX) so that a kill reaches
+  // descendants that inherited its pipes, not only the direct child.
+  const relay = stderrNeedsRelay();
+  const child = spawn(verifierCmd[0], verifierCmd.slice(1), {
+    stdio: ['pipe', 'pipe', relay ? 'pipe' : 'inherit'],
+    detached: process.platform !== 'win32',
+  });
+  // A spawn that fails for want of file descriptors reports its error later
+  // and hands back a child with no stdio streams at all.
+  if (!child.stdin || !child.stdout || (relay && !child.stderr)) {
+    child.on('error', () => {});
+    return emit({ decision: 'deny', failure_class: 'spawn_error' });
+  }
+  if (relay) {
+    // Best effort and bounded: diagnostics are never part of the decision.
+    // The verifier's stderr is always drained so it cannot block on a full
+    // pipe, and what the host's own stderr cannot take (its reader is gone or
+    // is not reading) is dropped rather than queued.
+    let open = true;
+    process.stderr.on('error', () => { open = false; });
+    child.stderr.on('error', () => {});
+    child.stderr.on('data', chunk => {
+      if (!open || process.stderr.writableLength > STDERR_RELAY_MAX_QUEUED_BYTES) return;
+      process.stderr.write(chunk);
+    });
+  }
+
+  // A verifier in its own process group no longer receives a signal sent to
+  // the host's group, so a cancelled host passes the cancellation on and then
+  // dies by the same signal, as it would have without a handler.
+  if (process.platform !== 'win32') {
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+      process.once(sig, () => {
+        killVerifier(child);
+        process.kill(process.pid, sig);
+      });
+    }
+  }
 
   let out = Buffer.alloc(0);
-  let overflow = false;
-  let timedOut = false;
   let settled = false;
 
-  const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, timeoutMs);
+  // The §6 bounds decide on their own. 'close' fires only once every holder of
+  // the stdout pipe has released it, and a descendant of the verifier can hold
+  // it open after the verifier itself is dead, or from outside the process
+  // group where the kill does not reach. Waiting for 'close' before denying
+  // would let such a descendant suspend the decision indefinitely.
+  const timer = setTimeout(() => abandon('timeout'), timeoutMs);
 
   function finish(decision) {
     if (settled) return;
@@ -76,18 +125,50 @@ function run(request) {
     emit(decision);
   }
 
+  // Deny on a §6 bound. The decision is fixed here and nothing after it can
+  // change it. The host then stops reading and kills the verifier, and holds
+  // its answer only until the verifier has actually terminated (a delivered
+  // SIGKILL is not yet a dead process) or a short grace expires, so that the
+  // verifier does not outlive the decision (§16.3).
+  function abandon(failureClass) {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    const decision = { decision: 'deny', failure_class: failureClass };
+    const running = child.exitCode === null && child.signalCode === null;
+    killVerifier(child);
+    child.stdout.destroy();
+    if (!running) return emit(decision);
+    const grace = setTimeout(() => emit(decision), REAP_GRACE_MS);
+    child.once('exit', () => { clearTimeout(grace); emit(decision); });
+  }
+
   child.stdout.on('data', chunk => {
     out = Buffer.concat([out, chunk]);
-    if (out.length > maxBytes) { overflow = true; child.kill('SIGKILL'); }
+    if (out.length > maxBytes) abandon('oversize_stdout');
   });
 
   child.on('error', () => finish({ decision: 'deny', failure_class: 'spawn_error' }));
 
-  child.on('close', (code, signal) => {
-    // §7.2 fail-closed precedence: our own kills (overflow, timeout) first, then
-    // an unsolicited signal death, then a non-zero exit, then parse the stdout.
-    if (overflow) return finish({ decision: 'deny', failure_class: 'oversize_stdout' });
-    if (timedOut) return finish({ decision: 'deny', failure_class: 'timeout' });
+  // The decision needs the verifier's exit status and its complete stdout, so
+  // it waits for both. It does not wait for stderr, which carries diagnostics
+  // only: a helper the verifier leaves running on stderr must not turn a
+  // finished verdict into a timeout.
+  let exit = null;
+  let stdoutClosed = false;
+  child.on('exit', (code, signal) => { exit = { code, signal }; decideWhenComplete(); });
+  child.stdout.on('close', () => { stdoutClosed = true; decideWhenComplete(); });
+
+  function decideWhenComplete() {
+    // A §6 bound may already have denied. The stream closing afterwards can
+    // carry a complete, valid allow (the verifier wrote it and exited before
+    // the bound fired), and acting on it would reserve nonces and authorize an
+    // action after the deny.
+    if (settled || exit === null || !stdoutClosed) return;
+    const { code, signal } = exit;
+    // §7.2 fail-closed precedence: our own kills (overflow, timeout) decide in
+    // abandon(); what remains is an unsolicited signal death, then a non-zero
+    // exit, then the stdout parse.
     if (signal) return finish({ decision: 'deny', failure_class: 'signal_death' });
     if (code !== 0) return finish({ decision: 'deny', failure_class: 'nonzero_exit' });
     // §5.2: stdout must be valid JSON, and JSON text is UTF-8. A lossy decode
@@ -99,12 +180,48 @@ function run(request) {
     try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(out); }
     catch (e) { return finish({ decision: 'deny', failure_class: 'unparseable_stdout' }); }
     return decide(text, finish);
-  });
+  }
 
   // Feed the request and close stdin (§2). Swallow EPIPE from a verifier that
   // never reads stdin.
   child.stdin.on('error', () => {});
   child.stdin.end(request);
+}
+
+/**
+ * Whether the verifier's stderr must go through a pipe of the host's own
+ * instead of being inherited.
+ *
+ * When the host's stderr is a pipe or socket, whoever reads it waits for every
+ * holder to let go, so a descendant of the verifier that outlives the decision
+ * would keep the host's caller waiting. The host relays in that case. A
+ * terminal or a file has no reader waiting for the end, and Node writes to
+ * both synchronously, so a stalled terminal would block the host's own timer;
+ * those are inherited as before. So is everything on Windows, where the
+ * verifier is not detached and Node's pipe writes are synchronous.
+ */
+function stderrNeedsRelay() {
+  if (process.platform === 'win32') return false;
+  try {
+    const st = fs.fstatSync(2);
+    return st.isFIFO() || st.isSocket();
+  } catch (e) {
+    return false; // no usable stderr: nothing to relay to, nothing to hold
+  }
+}
+
+/**
+ * Kill the verifier and, on POSIX, its process group. Once the verifier has
+ * exited its pid is no longer ours to signal (the number can be reused), so a
+ * verifier that is already gone is left alone; abandon() still stops reading
+ * its stdout and denies.
+ */
+function killVerifier(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform !== 'win32' && child.pid) {
+    try { process.kill(-child.pid, 'SIGKILL'); return; } catch (e) { /* fall through to the direct child */ }
+  }
+  try { child.kill('SIGKILL'); } catch (e) { /* already gone */ }
 }
 
 function decide(stdoutStr, finish) {

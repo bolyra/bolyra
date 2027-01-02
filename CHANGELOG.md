@@ -250,6 +250,51 @@ provenance attestation and no release tag.
 - The approval boundary checks added on main before any release now live in `@bolyra/approvals`; they
   were never part of a published `@bolyra/receipts`.
 
+## JS reference host (`spec/reference-host.js`, vendored into `@bolyra/evc-conformance`, unreleased)
+
+### Fixed
+
+- `spec/reference-host.js` sent its kill as soon as the timeout or the stdout bound was reached, but
+  named the failure and answered only when the verifier's stdout stream closed. A descendant of the
+  verifier that inherited the stdout pipe keeps that stream open after the verifier is killed, so the
+  host never returned a decision. The timeout and the output bound now decide on their own: the host
+  denies with `failure_class: timeout` or `oversize_stdout`, stops reading, and on POSIX kills the
+  verifier's process group while the verifier is still running. It answers once the verifier has
+  terminated, or after one second if it has not.
+- A deny on either bound is final. Bytes that arrive afterwards no longer affect the failure class
+  (a flood after the deadline is `timeout`, where it was `oversize_stdout`), and a complete `allow`
+  seen when the stream closes after the deny reserves no nonce and records no action.
+- An `allow` followed by exit 0 is still not accepted until stdout closes; if a descendant holds it
+  open past the timeout the decision is `timeout`.
+- On POSIX, when the host's own stderr is a pipe or socket, the verifier's stderr is relayed through
+  a pipe of the host's and is no longer inherited. A descendant that outlived the decision held the
+  host's stderr open, which kept a caller that captures stderr (the conformance runner does) waiting
+  after the host had answered. The decision waits for the verifier's exit and its stdout, not its
+  stderr. The relay is best effort: the verifier's stderr is always drained, and diagnostics the
+  host's stderr cannot take (its reader is gone, or more than 64 KiB is already queued for it) are
+  dropped. A terminal or a file is inherited as before, and so is everything on Windows.
+- A spawn that fails for want of file descriptors is a `spawn_error` deny. The relay needs one more
+  pipe than before, so this can now happen under a limit the earlier host fitted in.
+- On POSIX the verifier now runs in its own process group, so a signal sent to the host's group no
+  longer reaches it. On `SIGINT`, `SIGTERM` or `SIGHUP` the host kills the verifier's group, if the
+  verifier itself is still running, and then dies by the same signal. A host killed with `SIGKILL`
+  cannot do this.
+- `spec/reference-host-rs` behaves as before; comments and its README are corrected where they
+  described the JS host. The failure-class precedence among conditions seen before
+  the decision and the 30 public `host_behavior` vectors are unchanged. No contract text or
+  vector-set version changes.
+- The vendored copy in `integrations/evc-conformance/vendor/reference-host.js` and `MANIFEST.json`
+  are regenerated. The published `@bolyra/evc-conformance` 0.7.1 carries the earlier host; no release
+  is cut here.
+
+### Tests
+
+- `spec/reference-host.test.js`: fourteen new cases, POSIX only. A descendant inside and outside
+  the verifier's process group; an allow followed by exit 0; a deny the host is slow to write; a
+  descendant on stderr alone; a flooding and a quiet descendant after a non-zero exit; an output
+  flood; a caller that closes or never reads stderr; `SIGTERM` and `SIGINT` to the host; a spawn
+  that runs out of file descriptors.
+
 ## @bolyra/evc-conformance 0.7.1 (2026-12-25) and the reference hosts in `spec/`
 
 ### Fixed
