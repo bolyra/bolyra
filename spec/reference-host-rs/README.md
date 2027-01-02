@@ -41,8 +41,12 @@ regression check on the example, not a support commitment.
     byte bound (§6) with a process-group SIGKILL + reap (so descendants that
     inherited the pipe die too and nothing outlives the decision), classify
     signal death and non-zero exit (§7.1–§7.2, §16.4). Bytes written by
-    descendants after the verifier exits still count toward the output bound —
-    overflow is checked at stdout EOF, exactly like the JS reference;
+    descendants after the verifier exits still count toward the output bound,
+    as in the JS reference. Overflow is checked at stdout EOF or when the
+    bounded wait for it expires. That wait runs 100 ms past the budget, so a
+    flood seen inside that window is `oversize_stdout` here and `timeout` in
+    the JS reference, which denies at the budget. Output after the window is
+    `timeout` in both;
   - `parse_single_object` — strict §5.2 framing: exactly one JSON object,
     trailing garbage / concatenated values fail closed;
   - `valid_verdict` — the closed §3.4 verdict schema (including the optional
@@ -101,8 +105,15 @@ edges:
   verdict schema, kill-on-timeout/overflow, and "non-zero exit beats a valid
   `allow` on stdout" (§16.4).
 
-Two deliberate strictness notes, both in the fail-closed direction relative to
-the JS reference: `retain_until` must be a JSON integer token (`1.0` is
-rejected), and a verifier that exits 0 while something it spawned holds the
-stdout pipe open past the wall-clock budget is classified as a `timeout` (and
-the whole process group is killed) rather than waited on indefinitely.
+One deliberate strictness note, in the fail-closed direction relative to the JS
+reference: `retain_until` must be a JSON integer token (`1.0` is rejected).
+
+Both hosts classify a verifier that exits 0 while something it spawned holds
+the stdout pipe open past the wall-clock budget as a `timeout` rather than
+waiting on it indefinitely. They differ in two details. This host allows
+100 ms beyond the budget for the pipe to drain before it calls the timeout, so
+a valid verdict whose stdout closes inside that window is still accepted and a
+flood seen inside it is `oversize_stdout`; the JS reference denies with
+`timeout` at the budget. And on Unix this host kills the whole
+process group at that point, while the JS reference does not signal a group
+whose leader has already exited. Neither host uses process groups on Windows.
